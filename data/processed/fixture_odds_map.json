@@ -119,9 +119,7 @@
       "Heerenveen": "SC Heerenveen",
       "Nijmegen": "NEC",
       "PSV Eindhoven": "PSV",
-      "Sparta Rotterdam": "Sparta Rotterdam",
       "Telstar": "Telstar 1963",
-      "Twente": "FC Twente '65",
       "Utrecht": "FC Utrecht",
       "Willem II": "Willem II Tilburg",
       "Zwolle": "PEC Zwolle"
@@ -208,5 +206,5 @@
     }
   },
   "unmatched": {},
-  "generated_at": "2026-12-07T16:38:51+00:00"
+  "generated_at": "2026-12-11T21:41:41+00:00"
 }

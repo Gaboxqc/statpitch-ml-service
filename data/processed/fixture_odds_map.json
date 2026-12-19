@@ -44,26 +44,6 @@
       "Vallecano": "Rayo Vallecano de Madrid",
       "Villarreal": "Villarreal CF"
     },
-    "FRA.LIGUE1": {
-      "Angers": "Angers SCO",
-      "Auxerre": "AJ Auxerre",
-      "Brest": "Stade Brestois 29",
-      "Le Havre": "Le Havre AC",
-      "Le Mans": "Le Mans FC",
-      "Lens": "Racing Club de Lens",
-      "Lille": "Lille OSC",
-      "Lorient": "FC Lorient",
-      "Lyon": "Olympique Lyonnais",
-      "Marseille": "Olympique de Marseille",
-      "Monaco": "AS Monaco FC",
-      "Nice": "OGC Nice",
-      "Paris FC": "Paris FC",
-      "Paris SG": "Paris Saint-Germain FC",
-      "Rennes": "Stade Rennais FC 1901",
-      "Strasbourg": "RC Strasbourg Alsace",
-      "Toulouse": "Toulouse FC",
-      "Troyes": "ES Troyes AC"
-    },
     "GER.BUNDESLIGA": {
       "Augsburg": "FC Augsburg",
       "Bayern Munich": "FC Bayern München",
@@ -119,18 +99,18 @@
       "Heerenveen": "SC Heerenveen",
       "Nijmegen": "NEC",
       "PSV Eindhoven": "PSV",
+      "Sparta Rotterdam": "Sparta Rotterdam",
       "Telstar": "Telstar 1963",
+      "Twente": "FC Twente '65",
       "Utrecht": "FC Utrecht",
       "Willem II": "Willem II Tilburg",
       "Zwolle": "PEC Zwolle"
     },
     "POR.PRIMEIRA": {
-      "Academico Viseu": "Académico de Viseu FC",
       "Alverca": "FC Alverca",
       "Arouca": "FC Arouca",
       "Benfica": "Sport Lisboa e Benfica",
       "Casa Pia": "Casa Pia AC",
-      "Estoril": "GD Estoril Praia",
       "Estrela": "CF Estrela da Amadora",
       "Famalicao": "FC Famalicão",
       "Gil Vicente": "Gil Vicente FC",
@@ -140,9 +120,7 @@
       "Nacional": "CD Nacional",
       "Porto": "FC Porto",
       "Rio Ave": "Rio Ave FC",
-      "Santa Clara": "CD Santa Clara",
-      "Sp Braga": "Sporting Clube de Braga",
-      "Sp Lisbon": "Sporting Clube de Portugal"
+      "Santa Clara": "CD Santa Clara"
     },
     "TUR.SUPERLIG": {
       "Alanyaspor": "Aytemiz Alanyaspor",
@@ -178,13 +156,6 @@
       "Espanol": "RCD Espanyol de Barcelona",
       "Vallecano": "Rayo Vallecano de Madrid"
     },
-    "FRA.LIGUE1": {
-      "Brest": "Stade Brestois 29",
-      "Lyon": "Olympique Lyonnais",
-      "Paris FC": "Paris FC",
-      "Paris SG": "Paris Saint-Germain FC",
-      "Rennes": "Stade Rennais FC 1901"
-    },
     "GER.BUNDESLIGA": {
       "Hamburg": "Hamburger SV",
       "M'gladbach": "Borussia Mönchengladbach"
@@ -195,9 +166,6 @@
     "NED.EREDIVISIE": {
       "Nijmegen": "NEC"
     },
-    "POR.PRIMEIRA": {
-      "Sp Lisbon": "Sporting Clube de Portugal"
-    },
     "TUR.SUPERLIG": {
       "Amedspor": "Amed SK",
       "Buyuksehyr": "Basaksehir",
@@ -206,5 +174,5 @@
     }
   },
   "unmatched": {},
-  "generated_at": "2026-12-14T21:57:33+00:00"
+  "generated_at": "2026-12-19T10:27:42+00:00"
 }

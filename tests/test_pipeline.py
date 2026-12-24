@@ -122,11 +122,18 @@ def test_a_listed_fixture_that_has_been_played_is_not_predicted_again(tables):
     assert list(_assemble(tables, both).upcoming["match_id"]) == ["f2"]
 
 
-def test_a_second_meeting_months_later_is_still_a_fixture(tables, assembled):
-    match = tables["matches"].sort_values("date").iloc[0]
-    rematch = FIXTURES.assign(
-        season=match["season"], date=match["date"] + pd.Timedelta(days=60),
+@pytest.mark.parametrize(
+    ("competition_id", "same_match"), [(COMPETITION, True), ("UEFA.UCL", False)]
+)
+def test_two_months_apart_is_a_postponement_in_a_league_and_a_rematch_in_a_cup(
+    tables, assembled, competition_id, same_match
+):
+    results = tables["matches"].assign(competition_id=competition_id)
+    match = results.sort_values("date").iloc[0]
+    listed = FIXTURES.assign(
+        competition_id=competition_id, season=match["season"],
+        date=match["date"] + pd.Timedelta(days=60),
         home_team=match["home_team"], away_team=match["away_team"],
     )
-    played = pipeline.already_played(rematch, [tables["matches"]], assembled.index)
-    assert not played.any()
+    played = pipeline.already_played(listed, [results], assembled.index)
+    assert played.tolist() == [same_match]

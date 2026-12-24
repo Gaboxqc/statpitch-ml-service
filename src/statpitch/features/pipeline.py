@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 #: A live column may be this much emptier than in training before it is a fault.
 MAX_COVERAGE_GAP = 0.25
 
-#: A result this close to a listed date is that fixture, not another meeting.
+#: In a cup, a result this close to a listed date is that fixture, not another meeting.
 MAX_RESCHEDULE_DAYS = 5
 
 
@@ -101,8 +101,9 @@ def already_played(
     still lists last weekend. Predicting those again would describe a match with
     its own result in the ratings, and count it twice in both clubs' schedules.
 
-    Matched on date as well as clubs, because a cup can pair two clubs twice. A few
-    days' slack covers a kickoff that moved.
+    A league pairs two clubs once at each ground, so there the clubs are enough and
+    a long postponement cannot hide the match. A cup can pair them twice, so there
+    the dates must agree to within a few days.
     """
     def keys(frame: pd.DataFrame) -> pd.Series:
         named = index.apply(frame[["season", "home_team", "away_team"]])
@@ -112,6 +113,7 @@ def already_played(
             index=frame.index, dtype=object,
         )
 
+    leagues = _leagues()
     seasons = set(fixtures["season"])
     dates: dict[tuple, list[pd.Timestamp]] = {}
     for table in results:
@@ -122,7 +124,10 @@ def already_played(
             dates.setdefault(key, []).append(date)
     return pd.Series(
         [
-            any(abs((date - played).days) <= MAX_RESCHEDULE_DAYS for played in dates.get(key, []))
+            any(
+                key[0] in leagues or abs((date - played).days) <= MAX_RESCHEDULE_DAYS
+                for played in dates.get(key, [])
+            )
             for key, date in zip(keys(fixtures), fixtures["date"], strict=True)
         ],
         index=fixtures.index, dtype=bool,
@@ -196,14 +201,17 @@ def _elo_lookup(log_frame: pd.DataFrame) -> dict[tuple[str, pd.Timestamp], float
     return ce.build_lookup(pd.read_parquet(path), pairs)
 
 
+def _leagues() -> set[str]:
+    return {c.competition_id for c in taxonomy.registry() if c.competition_type == "league"}
+
+
 def _refuse_merged_league_clubs(raw: pd.DataFrame, canonical: pd.DataFrame) -> None:
     """Two clubs in one league season must never share a name.
 
     Results and fixtures are checked separately. The current season is in both, so
     checked together every club would show up under two spellings.
     """
-    leagues = {c.competition_id for c in taxonomy.registry() if c.competition_type == "league"}
-    in_league = raw["competition_id"].isin(leagues)
+    in_league = raw["competition_id"].isin(_leagues())
     played = raw["home_goals"].notna()
     for rows in (in_league & played, in_league & ~played):
         conflicts = merge_conflicts(raw[rows], canonical[rows])

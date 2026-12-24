@@ -15,10 +15,12 @@ LATER = datetime(2026, 12, 23, 9, 0, tzinfo=UTC)
 FIXTURE = "GER.BUNDESLIGA|2026-2027|FC Bayern München|SV Werder Bremen"
 
 
-def _entry(selection="1x2_home", source=clv.PriceSource.BEST, fixture=FIXTURE):
+def _entry(
+    selection="1x2_home", source=clv.PriceSource.BEST, fixture=FIXTURE, odds_taken=1.50
+):
     return clv.flag(
         fixture_id=fixture, competition_id="GER.BUNDESLIGA", selection=selection,
-        market_family="1x2", odds_taken=1.50, price_source=source, p_model=0.68,
+        market_family="1x2", odds_taken=odds_taken, price_source=source, p_model=0.68,
         q_fair=0.68, grade="C", stake_fraction=0.01, kelly_lambda=0.25, w=0.0,
         config_version="test", now=FLAGGED,
     )
@@ -111,3 +113,17 @@ def test_settling_again_changes_nothing(ledger_path, results, odds):
     before = ledger_path.read_text(encoding="utf-8")
     jobs.settle_ledger(now=LATER, ledger_path=ledger_path, results=results, odds=odds)
     assert ledger_path.read_text(encoding="utf-8") == before
+
+
+def test_a_pick_nobody_priced_keeps_its_result_out_of_the_averages(
+    ledger_path, results, odds
+):
+    """Five of the first 57 were like this, and one NaN makes every average NaN."""
+    unpriced = _entry(selection="1x2_draw", odds_taken=float("nan"))
+    _, entries = _settle(ledger_path, results, odds, _entry(), unpriced)
+    assert entries[1].result == "lost"
+    assert entries[1].profit is None
+    assert entries[1].clv_pct is None
+    report = clv.report(entries)
+    assert report.n == 1
+    assert report.mean_clv == pytest.approx(1.50 / 1.44 - 1)

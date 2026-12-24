@@ -30,6 +30,9 @@ log = logging.getLogger(__name__)
 #: A live column may be this much emptier than in training before it is a fault.
 MAX_COVERAGE_GAP = 0.25
 
+#: In a cup, a result this close to a listed date is that fixture, not another meeting.
+MAX_RESCHEDULE_DAYS = 5
+
 
 @dataclass
 class Assembled:
@@ -57,6 +60,7 @@ def assemble(fixtures: pd.DataFrame | None = None) -> Assembled:
     index = ClubIndex.load()
     if fixtures is not None and not fixtures.empty:
         index = index.learn(matches, fixtures)
+        fixtures = fixtures[~already_played(fixtures, [matches, cups], index)]
 
     raw = fb.merge_match_log(matches, cups, fixtures=fixtures)
     log_frame = index.apply(raw)
@@ -85,6 +89,48 @@ def assemble(fixtures: pd.DataFrame | None = None) -> Assembled:
         results_through=log_frame.loc[played, "date"].max(),
         ratings=ratings,
         spellings=_spellings(raw, log_frame, index),
+    )
+
+
+def already_played(
+    fixtures: pd.DataFrame, results: list[pd.DataFrame], index: ClubIndex
+) -> pd.Series:
+    """Which listed fixtures already have a result.
+
+    The fixture list is rebuilt weekly and results arrive daily, so by midweek it
+    still lists last weekend. Predicting those again would describe a match with
+    its own result in the ratings, and count it twice in both clubs' schedules.
+
+    A league pairs two clubs once at each ground, so there the clubs are enough and
+    a long postponement cannot hide the match. A cup can pair them twice, so there
+    the dates must agree to within a few days.
+    """
+    def keys(frame: pd.DataFrame) -> pd.Series:
+        named = index.apply(frame[["season", "home_team", "away_team"]])
+        return pd.Series(
+            list(zip(frame["competition_id"], named["season"], named["home_team"],
+                     named["away_team"], strict=True)),
+            index=frame.index, dtype=object,
+        )
+
+    leagues = _leagues()
+    seasons = set(fixtures["season"])
+    dates: dict[tuple, list[pd.Timestamp]] = {}
+    for table in results:
+        if table.empty:
+            continue
+        done = table[table["season"].isin(seasons) & table["home_goals"].notna()]
+        for key, date in zip(keys(done), done["date"], strict=True):
+            dates.setdefault(key, []).append(date)
+    return pd.Series(
+        [
+            any(
+                key[0] in leagues or abs((date - played).days) <= MAX_RESCHEDULE_DAYS
+                for played in dates.get(key, [])
+            )
+            for key, date in zip(keys(fixtures), fixtures["date"], strict=True)
+        ],
+        index=fixtures.index, dtype=bool,
     )
 
 
@@ -155,14 +201,17 @@ def _elo_lookup(log_frame: pd.DataFrame) -> dict[tuple[str, pd.Timestamp], float
     return ce.build_lookup(pd.read_parquet(path), pairs)
 
 
+def _leagues() -> set[str]:
+    return {c.competition_id for c in taxonomy.registry() if c.competition_type == "league"}
+
+
 def _refuse_merged_league_clubs(raw: pd.DataFrame, canonical: pd.DataFrame) -> None:
     """Two clubs in one league season must never share a name.
 
     Results and fixtures are checked separately. The current season is in both, so
     checked together every club would show up under two spellings.
     """
-    leagues = {c.competition_id for c in taxonomy.registry() if c.competition_type == "league"}
-    in_league = raw["competition_id"].isin(leagues)
+    in_league = raw["competition_id"].isin(_leagues())
     played = raw["home_goals"].notna()
     for rows in (in_league & played, in_league & ~played):
         conflicts = merge_conflicts(raw[rows], canonical[rows])

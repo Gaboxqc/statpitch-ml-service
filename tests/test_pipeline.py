@@ -36,6 +36,14 @@ def tables():
     matches = matches[
         (matches["competition_id"] == COMPETITION) & matches["season"].isin(SEASONS)
     ]
+    # FIXTURES stands in for this one, as if it were still to come.
+    matches = matches[
+        ~(
+            (matches["season"] == "2023-2024")
+            & (matches["home_team"] == "Bayern Munich")
+            & (matches["away_team"] == "Dortmund")
+        )
+    ]
     ids = set(matches["match_id"])
     odds, xg = store.load("closing_odds"), store.load("match_xg")
     return {
@@ -110,3 +118,30 @@ def test_the_ratings_returned_are_the_ones_after_the_last_result(assembled):
     clubs = [assembled.spellings[c] for c in ("FC Bayern München", "Borussia Dortmund")]
     now = assembled.ratings.features(COMPETITION, *clubs, "2023-2024")
     assert now["rate_goals_home"] == pytest.approx(row["rate_goals_home"])
+
+
+def test_a_listed_fixture_that_has_been_played_is_not_predicted_again(tables):
+    """The list is weekly and results are daily; 68 of these existed on one Thursday."""
+    match = tables["matches"].sort_values("date").iloc[-1]
+    stale = FIXTURES.assign(
+        date=match["date"], home_team=match["home_team"], away_team=match["away_team"]
+    )
+    both = pd.concat([stale, FIXTURES.assign(fixture_id="f2")], ignore_index=True)
+    assert list(_assemble(tables, both).upcoming["match_id"]) == ["f2"]
+
+
+@pytest.mark.parametrize(
+    ("competition_id", "same_match"), [(COMPETITION, True), ("UEFA.UCL", False)]
+)
+def test_two_months_apart_is_a_postponement_in_a_league_and_a_rematch_in_a_cup(
+    tables, assembled, competition_id, same_match
+):
+    results = tables["matches"].assign(competition_id=competition_id)
+    match = results.sort_values("date").iloc[0]
+    listed = FIXTURES.assign(
+        competition_id=competition_id, season=match["season"],
+        date=match["date"] + pd.Timedelta(days=60),
+        home_team=match["home_team"], away_team=match["away_team"],
+    )
+    played = pipeline.already_played(listed, [results], assembled.index)
+    assert played.tolist() == [same_match]

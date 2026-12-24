@@ -24,6 +24,11 @@ def index() -> ClubIndex:
         ("Sp Lisbon", "Sporting Clube de Portugal"),
         ("Buyuksehyr", "İstanbul Başakşehir"),
         ("PSV Eindhoven", "PSV"),
+        # Two Porto bets stayed pending because these had no alias.
+        ("Gil Vicente", "Gil Vicente FC"),
+        ("Famalicao", "FC Famalicão"),
+        ("Heerenveen", "SC Heerenveen"),
+        ("Genclerbirligi", "Gençlerbirligi"),
     ],
 )
 def test_the_results_file_and_the_fixture_list_agree(index, results_name, fixture_name):

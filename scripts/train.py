@@ -119,7 +119,7 @@ def main() -> int:
         )
         return 1
 
-    holdout = decision_config.config().benchmark.holdout_season
+    holdout = decision_config.config().benchmark.model_holdout_season
     seasons = training.eligible_seasons(frame, holdout)
     training.assert_holdout_untouched(seasons, holdout)
     if len(seasons) <= training.DEFAULT_MIN_TRAIN_SEASONS:

@@ -178,7 +178,7 @@ def main() -> int:
     frame = frame[frame["result"].notna() & frame["competition_id"].isin(LEAGUES)]
     frame = frame.merge(market_probabilities(), on="match_id", how="inner")
 
-    holdout = decision_config.config().benchmark.holdout_season
+    holdout = decision_config.config().benchmark.model_holdout_season
     seasons = training.eligible_seasons(frame, holdout)
     training.assert_holdout_untouched(seasons, holdout)
     frame = frame[frame["season"].isin(seasons)].reset_index(drop=True)

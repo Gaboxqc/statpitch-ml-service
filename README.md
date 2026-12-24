@@ -172,6 +172,9 @@ On identical matches, 2016/17 to 2023/24, each season predicted from earlier one
 | previous model, five leagues | 8,920 | +0.0198 |
 | **rebuilt model, eight leagues** | 13,677 | **+0.0104** |
 
+The final test on 2024/25, a season kept out of every decision and scored once,
+gives **+0.0115** against the previous recipe's +0.0246 on 2,692 matches.
+
 For the previous model, `w` = 0.000, CI [0.000, 0.100] on log-loss and [0.000, 0.215] on log-growth. The
 blend is the market, and refitting it for the new model gives zero again. The full account — what was tried against this, what the
 odds-coverage gap means, and the eight corrections to the spec — is in the

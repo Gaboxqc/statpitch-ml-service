@@ -20,8 +20,8 @@ The holdout is untouched, and provably so
 =========================================
 
 Every season from the holdout onwards is excluded from training and validation.
-That also drops 2025/26, which sits after the 2025-07-23 Pinnacle regime break
-and is held separately, and any future season whose results do not exist yet.
+The holdout is `benchmark.model_holdout_season`. It was 2024/25 until that season
+had its single final test (`scripts/final_test.py`), and is 2025/26 since.
 `assert_holdout_untouched` raises before a single tree is fitted.
 
 What this deliberately does not do

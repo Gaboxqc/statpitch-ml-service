@@ -42,8 +42,9 @@
       "last_season": "2024-2025"
     },
     "holdout_season": "2024-2025",
+    "model_holdout_season": "2025-2026",
     "post_break_season_held_separately": "2025-2026",
-    "comment": "DECIDED: the de-vigged consensus closing price (AvgC*) is the primary market benchmark. That confines the headline comparison to 2019/20 onward, because consensus closing columns do not exist before then \u2014 verified against the live archive, not assumed from Requirements \u00a77.3. Pinnacle's own closing price reaches back to 2012/13 and is retained as a SECONDARY, single-book benchmark for calibration and RPS work over a longer horizon; it is never mixed into the primary number. 2025/26 sits after the Pinnacle regime break and is held entirely separate rather than pooled (Requirements \u00a77.3). holdout_season is the NFR-10 untouched season: the last pre-break season, so it shares a regime with the training window."
+    "comment": "DECIDED: the de-vigged consensus closing price (AvgC*) is the primary market benchmark. That confines the headline comparison to 2019/20 onward, because consensus closing columns do not exist before then \u2014 verified against the live archive, not assumed from Requirements \u00a77.3. Pinnacle's own closing price reaches back to 2012/13 and is retained as a SECONDARY, single-book benchmark for calibration and RPS work over a longer horizon; it is never mixed into the primary number. 2025/26 sits after the Pinnacle regime break and is held entirely separate rather than pooled (Requirements \u00a77.3). holdout_season is the NFR-10 untouched season: the last pre-break season, so it shares a regime with the training window. It still governs studies of prices and selection rules. model_holdout_season is the one the goal model may not train on or be scored against: 2024/25 held that role until its single final test on 2026-12-24 (data/final_test_2024_2025.json), after which 2025/26 took over."
   },
   "devig": {
     "default_method": "shin",

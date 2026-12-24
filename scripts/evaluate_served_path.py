@@ -46,7 +46,7 @@ def main() -> int:
 
     frame = pipeline.training_frame()
     training.assert_holdout_untouched(
-        list(SCORED), decision_config.config().benchmark.holdout_season
+        list(SCORED), decision_config.config().benchmark.model_holdout_season
     )
     start = min(map(training.season_start, SCORED))
     earlier = frame[frame["season"].map(training.season_start) < start]

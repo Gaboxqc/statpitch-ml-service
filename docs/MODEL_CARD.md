@@ -25,7 +25,7 @@ which Requirements §9 names the project's truth serum, fits at **zero** on both
 criteria, and both confidence intervals include zero.
 
 Measured on 5,306 validation matches (2022/23 and 2023/24; the 2024/25 holdout
-was never touched):
+had not been touched):
 
 | criterion | `w` | 95% CI | blended | market only | model only |
 |---|---|---|---|---|---|
@@ -83,7 +83,8 @@ hosting. This constraint is binding and it shapes §6.
 closing is kept as a separate single-book series and never mixed into the primary
 number — one book and a ~30-book consensus are different estimators.
 
-**Windows.** Training 2019/20–2023/24. Holdout **2024/25**, untouched (NFR-10).
+**Windows.** Training 2019/20–2023/24. Holdout **2024/25**, untouched (NFR-10) until
+the final test in §14.
 2025/26 sits after the 2025-07-23 Pinnacle regime break and is held entirely
 separate rather than pooled (Requirements §7.3).
 
@@ -837,7 +838,7 @@ no longer depends on that API being up, and it covers all eight leagues.
 
 Walk-forward over eight seasons, 2016/17 to 2023/24; each is predicted by a model
 trained only on earlier ones. Settings were chosen on 2018/19, 2020/21 and 2021/22
-and confirmed on 2022/23 and 2023/24. The 2024/25 holdout has not been scored.
+and confirmed on 2022/23 and 2023/24.
 
 | on identical matches | n | model | closing line | gap |
 |---|---|---|---|---|
@@ -847,6 +848,25 @@ and confirmed on 2022/23 and 2023/24. The 2024/25 holdout has not been scored.
 By league the gap runs from +0.0078 (Serie A) to +0.0137 (Süper Lig). Against the
 previous recipe refitted on the same folds, match by match, the improvement is
 0.0103 log-loss over 24,200 matches, ten standard errors.
+
+**The final test.** 2024/25 was reserved while all of this was decided, and scored
+once afterwards (`scripts/final_test.py`, `data/final_test_2024_2025.json`). The
+rules were committed before the run:
+
+| 2024/25, 2,692 league matches | log-loss | gap to closing line |
+|---|---|---|
+| closing line | 0.9471 | |
+| **rebuilt model** | 0.9586 | **+0.0115** (standard error 0.0024) |
+| previous model's recipe, on the repaired data | 0.9717 | +0.0246 |
+
+The gap is about what walk-forward had promised, and less than half the previous
+model's. Over all 3,378 matches, cups included, the rebuilt model is better by
+0.0087 (three standard errors). The weak spot is the Süper Lig at +0.0245, the
+strong one Serie A at +0.0039; one season per league is too little to read much into
+either.
+
+The model now trains on 2024/25 as well. 2025/26 is the reserved season from here
+on (`model_holdout_season`), and has not been scored.
 
 **It still does not beat the closing line.** Refitting the shrinkage weight on
 11,120 matches from 2020/21 to 2023/24 again puts `w` at the bottom of its range:

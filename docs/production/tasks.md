@@ -26,7 +26,7 @@ Never paste a key or connection string in the chat.
 
 ## A. Repair, setup and CI
 
-- [ ] **1. Settle picks again** (gabox-api). Ask ESPN for results by month instead of by date range.
+- [x] **1. Settle picks again** (gabox-api, [PR 51](https://github.com/Gaboxqc/gabox-api/pull/51)). Ask ESPN for results by month instead of by date range.
   *Done when* a live run returns finished matches for all 8 leagues, and tests cover a window that crosses two months or two years.
 - [ ] **2. Pin versions** (ML repo and gabox-api). The website already does this.
   *Done when* two clean installs give identical versions and CI installs from the pinned list.

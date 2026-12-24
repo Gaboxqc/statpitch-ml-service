@@ -42,7 +42,7 @@ def main() -> int:
         current = store.promoted
         for entry in store.entries:
             summary = entry.metrics.get("walk_forward", {})
-            card = entry.metrics.get("model_card_window") or {}
+            market = (entry.metrics.get("vs_market") or {}).get("all") or {}
             log.info(
                 "%s %s  log_loss %.4f +/- %.4f over %s folds%s%s",
                 "*" if entry.promoted else " ",
@@ -51,7 +51,7 @@ def main() -> int:
                 summary.get("std_log_loss", float("nan")),
                 summary.get("folds", "?"),
                 "" if not entry.git_dirty else "  [dirty tree]",
-                "" if card.get("reproduces", True) else "  [does not reproduce card]",
+                f"  {market['gap']:+.4f} vs market" if "gap" in market else "",
             )
         log.info("promoted: %s", current.version if current else "none")
         return 0 if args.list else 1

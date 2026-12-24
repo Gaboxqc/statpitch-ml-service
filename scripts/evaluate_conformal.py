@@ -26,6 +26,7 @@ import pandas as pd
 
 from statpitch import paths
 from statpitch.features import build as fb
+from statpitch.features import pipeline
 from statpitch.models import conformal, training
 
 log = logging.getLogger("conformal-eval")
@@ -42,7 +43,7 @@ def main() -> int:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    frame = fb.drop_burn_in(pd.read_parquet(paths.processed_dir() / "features.parquet"))
+    frame = pipeline.training_frame()
     frame = frame[frame["result"].notna()]
     columns = fb.feature_columns(frame)
 

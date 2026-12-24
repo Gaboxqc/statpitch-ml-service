@@ -180,7 +180,9 @@ def test_run_rejects_an_unknown_job():
 
 
 def test_every_job_is_reachable_by_name():
-    assert set(jobs.JOBS) == {"flag_card", "settle_ledger", "refresh_fixtures"}
+    assert set(jobs.JOBS) == {
+        "flag_card", "settle_ledger", "refresh_fixtures", "refresh_results",
+    }
     # The ledger jobs are pure with respect to the outside world and safe to run
     # here. `refresh_fixtures` downloads schedules and runs the fitted model, so
     # invoking it would make this a network test that rewrites committed

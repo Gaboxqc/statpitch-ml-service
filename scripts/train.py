@@ -5,7 +5,7 @@
 Before this script the project had a real model and no way to produce one:
 `GoalModel.fit` was called only from `tests/test_goals.py`, nothing was saved,
 and the deployed API served a different inference path entirely. One command now
-goes from `features.parquet` to a versioned, registered artifact.
+goes from the stored results to a versioned, registered artifact.
 
 The logic lives in `statpitch.models.training`; this file is argument parsing,
 file IO and registry bookkeeping. Everything with a correctness requirement is
@@ -28,11 +28,60 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from statpitch import decision_config, paths
+from statpitch.data import store
 from statpitch.features import build as fb
+from statpitch.features import pipeline
 from statpitch.models import registry, training
 from statpitch.models.goals import DEFAULT_PARAMS
 
 log = logging.getLogger("train")
+
+
+#: How old the newest result may be before a gated retrain refuses. Long enough
+#: for an international break, short enough to catch a broken feed in a month.
+MAX_RESULT_AGE_DAYS = 24
+
+#: Months in which no league is playing and old results are expected.
+OFF_SEASON = (6, 7, 8)
+
+#: Seasons scored by walk-forward. Eight is about 23,000 matches; going further
+#: back mostly measures how the model does without shots or prices to learn from.
+DEFAULT_FOLDS = 8
+
+
+def _is_stale(results_through: pd.Timestamp, today: pd.Timestamp | None = None) -> bool:
+    today = today or pd.Timestamp.today().normalize()
+    if today.month in OFF_SEASON:
+        return False
+    return (today - results_through).days > MAX_RESULT_AGE_DAYS
+
+
+def _input_checksums() -> dict[str, str]:
+    files = [f(table) for table in store.TABLES for f in (store.archive_file, store.season_file)]
+    return {
+        str(path.relative_to(paths.processed_dir())): registry.checksum(path)
+        for path in files if path.exists()
+    }
+
+
+def _against_incumbent(incumbent, frame, seasons, first_fold, losses) -> dict:
+    """Refit the incumbent's recipe on today's folds and compare match by match.
+
+    Its registered score came from other rows and possibly other leagues, so the
+    two published means are not comparable.
+    """
+    log.info("refitting the incumbent %s on the same folds", incumbent.version)
+    theirs: list[pd.Series] = []
+    training.walk_forward(
+        frame, seasons, list(incumbent.feature_columns), incumbent.params,
+        min_train_seasons=first_fold, linear=incumbent.linear, losses=theirs,
+    )
+    paired = training.compare(losses, theirs)
+    log.info(
+        "paired: %+.5f log-loss vs the incumbent over %d matches (t=%+.2f)",
+        paired["improvement"], paired["n"], paired["t"],
+    )
+    return paired
 
 
 def main() -> int:
@@ -47,18 +96,28 @@ def main() -> int:
              "candidate is not worse than the incumbent. Without this, training "
              "registers and never promotes.",
     )
+    parser.add_argument("--folds", type=int, default=DEFAULT_FOLDS,
+                        help="How many recent seasons to score by walk-forward.")
     parser.add_argument("--notes", default="")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    features_path = paths.processed_dir() / "features.parquet"
-    if not features_path.exists():
-        log.error("no features at %s", features_path)
-        return 1
-
-    frame = fb.drop_burn_in(pd.read_parquet(features_path))
+    built = pipeline.assemble()
+    frame = built.history
     frame = frame[frame["result"].notna()].reset_index(drop=True)
+    results_through = str(built.results_through.date())
+    log.info("features built from results through %s", results_through)
+    if args.gate and _is_stale(built.results_through):
+        # A retrain on frozen inputs is indistinguishable from a healthy one in
+        # the log, and four of them went by unnoticed.
+        log.error(
+            "the newest result is %s, over %d days old. Run "
+            "`python -m statpitch.ops.jobs refresh_results` first; retraining on "
+            "unchanged data would only register the same model again.",
+            results_through, MAX_RESULT_AGE_DAYS,
+        )
+        return 1
 
     holdout = decision_config.config().benchmark.holdout_season
     seasons = training.eligible_seasons(frame, holdout)
@@ -76,7 +135,14 @@ def main() -> int:
         len(eligible), len(columns), seasons[0], seasons[-1], holdout,
     )
 
-    folds = training.walk_forward(eligible, seasons, columns, params)
+    first_fold = max(
+        training.DEFAULT_MIN_TRAIN_SEASONS, len(seasons) - args.folds
+    )
+    losses: list[pd.Series] = []
+    folds = training.walk_forward(
+        eligible, seasons, columns, params,
+        min_train_seasons=first_fold, linear=True, losses=losses,
+    )
     summary = training.aggregate(folds)
     if not summary:
         log.error("no fold produced a usable score")
@@ -87,27 +153,22 @@ def main() -> int:
         summary["folds"], summary["total_validation_rows"],
     )
 
-    card = training.card_comparison(folds)
-    if card is not None:
+    market = training.market_comparison(
+        losses,
+        training.market_losses(
+            store.load("closing_odds"), eligible, decision_config.config().devig_method
+        ),
+        eligible,
+    )
+    for name, row in market.items():
         log.info(
-            "MODEL_CARD window %s: log_loss %.4f vs published %.4f (%+.4f) — %s. "
-            "Market %.4f, gap %+.4f.",
-            "+".join(card["seasons"]), card["log_loss"], card["card_log_loss"],
-            card["difference"],
-            "reproduces" if card["reproduces"] else "DOES NOT REPRODUCE",
-            card["market_log_loss"], card["gap_to_market"],
+            "vs closing line, %-15s model %.4f  market %.4f  gap %+.4f (n=%d)",
+            name, row["model"], row["market"], row["gap"], row["n"],
         )
-        if not card["reproduces"]:
-            log.warning(
-                "the published figure was not reproduced within %.3f. That is a "
-                "finding about this pipeline or the card, not a rounding issue — "
-                "do not promote until it is explained.",
-                training.CARD_TOLERANCE,
-            )
 
     # The shipped artifact sees every eligible season. The folds above are how it
     # is judged; this is what would get served.
-    final = training.fit_model(eligible, columns, params)
+    final = training.fit_model(eligible, columns, params, linear=True)
     in_sample = training.score(final, eligible)
     log.info(
         "final model in-sample log_loss %.4f (not a generalisation estimate)",
@@ -136,18 +197,20 @@ def main() -> int:
         n_features=len(columns),
         n_train_rows=int(len(eligible)),
         params=params,
-        input_checksums={features_path.name: registry.checksum(features_path)},
+        input_checksums=_input_checksums(),
+        linear=True,
+        results_through=results_through,
         metrics={
             "walk_forward": summary,
-            "model_card_window": card,
+            "vs_market": market,
             "folds": folds,
             "final_in_sample": in_sample,
         },
         notes=args.notes,
     )
 
-    store = registry.Registry.load(paths.models_dir())
-    existing = next((e for e in store.entries if e.version == version), None)
+    models = registry.Registry.load(paths.models_dir())
+    existing = next((e for e in models.entries if e.version == version), None)
     if existing is not None:
         # Same day, same commit, same inputs: this is the artifact that is already
         # registered, rebuilt. The weekly workflow retrains from a checkout that
@@ -168,22 +231,30 @@ def main() -> int:
         return 1
 
     if args.gate:
-        decision = registry.gate(entry, store.promoted)
+        paired = None
+        if models.promoted is not None:
+            paired = _against_incumbent(
+                models.promoted, eligible, seasons, first_fold, losses
+            )
+            entry.metrics["paired_vs_incumbent"] = {
+                "incumbent": models.promoted.version, **paired,
+            }
+        decision = registry.gate(entry, models.promoted, paired=paired)
         entry.notes = "; ".join(filter(None, [entry.notes, f"gate: {decision.reason}"]))
-        store.add(entry)
+        models.add(entry)
         if decision.promote:
-            store.promote(version)
+            models.promote(version)
             log.info("gate passed, promoted %s — %s", version, decision.reason)
         else:
             log.warning(
                 "gate refused %s, keeping %s — %s",
                 version, decision.incumbent or "nothing", decision.reason,
             )
-        store.save()
+        models.save()
         return 0
 
-    store.add(entry)
-    store.save()
+    models.add(entry)
+    models.save()
 
     log.info("wrote %s and registered %s (not promoted)", destination, version)
     if dirty:

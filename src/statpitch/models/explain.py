@@ -54,7 +54,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from statpitch.models.goals import GoalModel
+from statpitch.models.goals import LINEAR_WEIGHT, GoalModel
+from statpitch.models.rating_glm import design
 
 log = logging.getLogger(__name__)
 
@@ -98,13 +99,40 @@ def _side_model(model: GoalModel, side: str):
 
 
 def shap_values(model: GoalModel, frame: pd.DataFrame, side: str) -> np.ndarray:
-    """Raw SHAP values for one side, as (rows, features) in log-rate space."""
+    """Contributions for one side, as (rows, features) in log-rate space.
+
+    Columns follow `contribution_columns`: the trees' SHAP values, then the linear
+    half's exact contributions, each scaled by its weight in the blend. The model
+    averages log rates, so contributions average the same way and still add up.
+    """
     import shap
 
     booster = _side_model(model, side)
     explainer = shap.TreeExplainer(booster)
-    values = explainer.shap_values(frame[model.feature_columns])
-    return np.asarray(values, dtype=float)
+    values = np.asarray(
+        explainer.shap_values(frame[model.feature_columns].astype(np.float32)), dtype=float
+    )
+    if model.linear is None:
+        return values
+    linear = model.linear.contributions(frame, side).to_numpy(dtype=float)
+    return np.hstack([(1.0 - LINEAR_WEIGHT) * values, LINEAR_WEIGHT * linear])
+
+
+def contribution_columns(model: GoalModel, side: str) -> list[str]:
+    """Names for the columns of `shap_values`."""
+    names = list(model.feature_columns)
+    if model.linear is not None:
+        names += [f"rating_{name}" for name in model.linear.coefficients[side]]
+    return names
+
+
+def contribution_inputs(model: GoalModel, frame: pd.DataFrame, side: str) -> np.ndarray:
+    """The input value behind each column of `shap_values`."""
+    values = frame[model.feature_columns].to_numpy(dtype=float, na_value=np.nan)
+    if model.linear is None:
+        return values
+    linear = design(frame, side)[list(model.linear.coefficients[side])]
+    return np.hstack([values, linear.to_numpy(dtype=float)])
 
 
 def environment_log_rates(
@@ -212,8 +240,8 @@ def top_contributions(
     if verify:
         check_base_is_per_competition(model, frame, side, values)
 
-    columns = list(model.feature_columns)
-    feature_values = frame[columns].to_numpy(dtype=float)
+    columns = contribution_columns(model, side)
+    feature_values = contribution_inputs(model, frame, side)
 
     out: list[list[Contribution]] = []
     for row_index in range(values.shape[0]):

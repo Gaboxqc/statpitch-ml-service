@@ -164,13 +164,14 @@ def test_the_flag_can_tighten_but_not_loosen(tmp_path, monkeypatch):
 #: committing, not of the ledger specifically.
 COMMITTING_WORKFLOWS = [
     "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml", "capture-odds.yml",
+    "refresh-results.yml", "retrain.yml",
 ]
 
 
 @pytest.mark.parametrize(
     "name",
     ["ci.yml", "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml",
-     "capture-odds.yml", "retrain.yml"],
+     "capture-odds.yml", "refresh-results.yml", "retrain.yml"],
 )
 def test_every_workflow_pins_a_python_version(name):
     assert 'python-version: "3.11"' in _workflow(name)
@@ -386,3 +387,35 @@ def test_refresh_commits_every_artifact_it_writes():
 def test_the_cup_key_reaches_the_fixture_rebuild():
     """Absent, the six cups it covers silently have no fixtures."""
     assert "STATPITCH_ODDS_API_KEY" in _workflow("refresh-fixtures.yml")
+
+
+# --- results reach the model --------------------------------------------------
+
+def test_results_are_fetched_daily_and_before_settlement():
+    """Nothing fetched them once, and every downstream job stayed green."""
+    minute, hour = re.search(
+        r'cron: "(\d+) (\d+) \* \* \*"', _workflow("refresh-results.yml")
+    ).groups()
+    settle = int(re.search(r'cron: "0 (\d+)', _workflow("settle-ledger.yml")).group(1))
+    assert int(hour) < settle
+    assert f"T{int(hour):02d}:{minute}:00" in _workflow("refresh-results.yml")
+
+
+def test_new_results_reach_the_predictions_the_same_day():
+    text = _workflow("refresh-results.yml")
+    assert text.index("jobs refresh_results") < text.index("precompute_predictions.py")
+
+
+def test_a_retrain_fetches_results_before_it_trains():
+    text = _workflow("retrain.yml")
+    assert text.index("jobs refresh_results") < text.index("train.py --gate")
+
+
+@pytest.mark.parametrize(
+    "name", ["refresh-results.yml", "refresh-fixtures.yml", "retrain.yml"]
+)
+def test_the_rating_snapshot_is_committed_with_the_predictions(name):
+    """They come from one model run; shipping one alone serves two models."""
+    text = _workflow(name)
+    assert "predictions.parquet" in text
+    assert "rating_snapshot.json" in text

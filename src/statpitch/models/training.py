@@ -33,8 +33,8 @@ because the matrix derives probabilities from a Poisson process rather than from
 a discriminative model's raw scores. Adding a calibration step because it is
 conventional would undo a measured result.
 
-It does not tune. `DEFAULT_PARAMS` are hand-set and stay so until Roadmap §5.1
-tunes them under these folds with the search budget recorded.
+It does not tune. `DEFAULT_PARAMS` were chosen from five settings on 2018/19 and
+2020/21-2021/22 and confirmed on the two seasons after; see MODEL_CARD §14.
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import log_loss
 
+from statpitch.decision import devig
 from statpitch.models import calibration
 from statpitch.models.goals import DEFAULT_PARAMS, GoalModel
 
@@ -103,7 +104,17 @@ def eligible_seasons(frame: pd.DataFrame, holdout: str) -> list[str]:
 
 def score(model: GoalModel, frame: pd.DataFrame) -> dict[str, float]:
     """1X2 log-loss, accuracy and ECE for one set of rows."""
-    probabilities = model.predict_one_x_two(frame)
+    return score_probabilities(model.predict_one_x_two(frame), frame)
+
+
+def match_losses(probabilities: np.ndarray, frame: pd.DataFrame) -> pd.Series:
+    """Per-match 1X2 log-loss, indexed by match_id, for paired comparisons."""
+    labels = np.array([CLASSES.index(r) for r in frame["result"]])
+    taken = np.clip(probabilities[np.arange(len(labels)), labels], 1e-15, 1.0)
+    return pd.Series(-np.log(taken), index=frame["match_id"].to_numpy())
+
+
+def score_probabilities(probabilities: np.ndarray, frame: pd.DataFrame) -> dict[str, float]:
     labels = np.array([CLASSES.index(r) for r in frame["result"]])
     predicted = probabilities.argmax(axis=1)
     return {
@@ -119,12 +130,16 @@ def score(model: GoalModel, frame: pd.DataFrame) -> dict[str, float]:
 
 
 def fit_model(
-    frame: pd.DataFrame, columns: list[str], params: dict | None = None
+    frame: pd.DataFrame,
+    columns: list[str],
+    params: dict | None = None,
+    *,
+    linear: bool = False,
 ) -> GoalModel:
     """Fit the paired regressors and then rho, which depends on their rates."""
     model = GoalModel(feature_columns=columns).fit(
         frame, frame["home_goals"], frame["away_goals"],
-        params={**DEFAULT_PARAMS, **(params or {})},
+        params={**DEFAULT_PARAMS, **(params or {})}, linear=linear,
     )
     model.fit_rho(frame, frame["home_goals"], frame["away_goals"])
     return model
@@ -137,8 +152,14 @@ def walk_forward(
     params: dict | None = None,
     *,
     min_train_seasons: int = DEFAULT_MIN_TRAIN_SEASONS,
+    linear: bool = False,
+    losses: list[pd.Series] | None = None,
 ) -> list[dict]:
-    """Expanding-window folds: fit on everything earlier, score one season."""
+    """Expanding-window folds: fit on everything earlier, score one season.
+
+    Pass a list as `losses` to also collect each fold's per-match log-loss, which
+    is what `compare` needs to judge two models on the same matches.
+    """
     folds = []
     for index in range(min_train_seasons, len(seasons)):
         validation_season = seasons[index]
@@ -148,8 +169,11 @@ def walk_forward(
         if train.empty or validation.empty:
             continue
 
-        model = fit_model(train, columns, params)
-        metrics = score(model, validation)
+        model = fit_model(train, columns, params, linear=linear)
+        probabilities = model.predict_one_x_two(validation)
+        metrics = score_probabilities(probabilities, validation)
+        if losses is not None:
+            losses.append(match_losses(probabilities, validation))
         metrics.update(
             validation_season=validation_season,
             train_seasons=train_seasons,
@@ -182,6 +206,84 @@ def aggregate(folds: list[dict]) -> dict[str, float]:
         out[f"std_{metric}"] = float(values.std(ddof=1)) if len(values) > 1 else 0.0
     out["total_validation_rows"] = int(sum(f["n"] for f in counted))
     return out
+
+
+def compare(candidate: list[pd.Series], incumbent: list[pd.Series]) -> dict[str, float]:
+    """Paired per-match comparison. Positive `improvement` favours the candidate.
+
+    Two models scored on one match share its luck, so their difference is far less
+    noisy than either score. The spread between seasons is 0.018, and judging by it
+    let through any candidate up to 0.018 worse, which is more than the whole gap
+    between this model and the market.
+    """
+    a, b = pd.concat(candidate), pd.concat(incumbent)
+    shared = a.index.intersection(b.index)
+    difference = (b.loc[shared] - a.loc[shared]).to_numpy(dtype=float)
+    n = len(difference)
+    error = float(difference.std(ddof=1) / np.sqrt(n)) if n > 1 else float("inf")
+    mean = float(difference.mean()) if n else 0.0
+    return {
+        "improvement": mean,
+        "standard_error": error,
+        "t": mean / error if error else 0.0,
+        "n": n,
+        "candidate_log_loss": float(a.loc[shared].mean()) if n else float("nan"),
+        "incumbent_log_loss": float(b.loc[shared].mean()) if n else float("nan"),
+    }
+
+
+def market_losses(odds: pd.DataFrame, frame: pd.DataFrame, method_for) -> pd.Series:
+    """Per-match log-loss of the de-vigged consensus close, indexed by match_id.
+
+    `method_for` maps a competition to its de-vig method. Only matches with a full
+    consensus closing price appear, so they are the only ones a model may be
+    compared with the market on.
+    """
+    close = odds[
+        (odds["snapshot"] == "close") & (odds["market"] == "1x2") & odds["odds_avg"].notna()
+    ]
+    wide = (
+        close.drop_duplicates(["match_id", "selection"])
+        .pivot(index="match_id", columns="selection", values="odds_avg")
+        .reindex(columns=["home", "draw", "away"])
+        .dropna()
+    )
+    rows = frame[frame["match_id"].isin(wide.index)]
+    out = []
+    for competition_id, group in rows.groupby("competition_id"):
+        prices = wide.loc[group["match_id"]].to_numpy(dtype=float)
+        fair = devig.devig_many(prices, method_for(str(competition_id)))
+        out.append(match_losses(fair, group))
+    return pd.concat(out) if out else pd.Series(dtype=float)
+
+
+def market_comparison(
+    losses: list[pd.Series], market: pd.Series, frame: pd.DataFrame
+) -> dict[str, dict[str, float]]:
+    """The model against the closing line on identical matches, pooled and by league.
+
+    Identical matches is the point. A log-loss depends on how lopsided the games
+    are, so a model scored on more leagues than the market looks better than it for
+    free: this one appeared to win by 0.013 that way, while trailing by 0.009.
+    """
+    model = pd.concat(losses)
+    model = model[model.index.isin(market.index)]
+    competition = frame.set_index("match_id")["competition_id"].reindex(model.index)
+    out = {"all": _against_market(model, market)}
+    for competition_id, group in model.groupby(competition):
+        out[str(competition_id)] = _against_market(group, market)
+    return out
+
+
+def _against_market(model: pd.Series, market: pd.Series) -> dict[str, float]:
+    paired = compare([model], [market])
+    return {
+        "model": paired["candidate_log_loss"],
+        "market": paired["incumbent_log_loss"],
+        "gap": -paired["improvement"],
+        "standard_error": paired["standard_error"],
+        "n": paired["n"],
+    }
 
 
 def card_comparison(folds: list[dict]) -> dict | None:

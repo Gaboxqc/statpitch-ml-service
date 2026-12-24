@@ -25,7 +25,6 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from statpitch import taxonomy
 from statpitch.data import openfootball as of
 from statpitch.serving import contract
 from statpitch.serving.app import app
@@ -139,7 +138,12 @@ def test_artifact_fixture_ids_are_unique(fixtures):
     assert fixtures["fixture_id"].is_unique
 
 
-def test_every_LEAGUE_club_resolves_to_a_measured_rating(client, fixtures):
+#: The leagues Club Elo's alias map was built for. It has never covered most clubs
+#: in the other three, which is what the learned ratings are for.
+ELO_LEAGUES = {"ENG.PL", "ESP.LALIGA", "GER.BUNDESLIGA", "ITA.SERIEA", "FRA.LIGUE1"}
+
+
+def test_every_big_league_club_resolves_to_a_measured_rating(client, fixtures):
     """The whole point of the alias map.
 
     Before it, 55% of an upcoming five-league list rated at the pooled prior —
@@ -157,7 +161,7 @@ def test_every_LEAGUE_club_resolves_to_a_measured_rating(client, fixtures):
     unrated = [
         f"{f['competition_id']}: {f['home_team']} v {f['away_team']}"
         for f in body["fixtures"]
-        if taxonomy.get(f["competition_id"]).competition_type == "league"
+        if f["competition_id"] in ELO_LEAGUES
         and not (f.get("prediction") or {}).get("fully_rated")
     ]
     assert not unrated, f"{len(unrated)} league fixture(s) not fully rated: {unrated[:5]}"

@@ -32,3 +32,7 @@ data/processed/elo_shards/
 # boosters are rebuilt by scripts/train.py, or fetched from a GitHub Release once
 # Roadmap §10.1 lands.
 models/goals-*/
+
+# Derived from the stored results in under a minute by scripts/build_features.py.
+# It was tracked once, and four retrains in a row fitted the same stale copy.
+data/processed/features.parquet

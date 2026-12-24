@@ -1,0 +1,84 @@
+name: Refresh results
+
+# 02:30 UTC daily, before settle-ledger's 04:00 slot, so a day's results are in
+# place before anything tries to settle against them.
+#
+# This is the job the project was missing. Retraining, promotion and prediction
+# were all scheduled; nothing fetched the results they depend on, so the match log
+# stopped on 2026-09-03 and four monthly retrains refitted identical data.
+#
+# Daily is affordable because only the current season is written, to small files
+# under data/processed/season/. The archive it is merged with never changes here.
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: results
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+
+      # See flag-card.yml for why only a scheduled run gets a nominal slot.
+      - name: Derive nominal slot
+        id: slot
+        if: github.event_name == 'schedule'
+        run: echo "at=$(date -u +%Y-%m-%dT02:30:00+00:00)" >> "$GITHUB_OUTPUT"
+
+      # Exits non-zero when league results cannot be fetched. That is deliberate:
+      # the outage this replaces was invisible because every job stayed green.
+      - name: Fetch results, closing odds, cups and xG
+        env:
+          SLOT: ${{ steps.slot.outputs.at }}
+        run: python -m statpitch.ops.jobs refresh_results ${SLOT:+--scheduled-for $SLOT}
+
+      # The learned ratings move with every result, so predictions should too.
+      # They used to be rebuilt weekly, leaving a Saturday fixture predicted
+      # without the Tuesday match before it. capture-odds.yml rebuilds the card.
+      - name: Predict the coming fixtures with those results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/precompute_predictions.py
+
+      - name: Commit what changed
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/processed/season data/processed/predictions.parquet \
+            data/processed/explanations.parquet
+          git add -A data/processed/rating_snapshot.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "no new results; nothing to commit"
+            exit 0
+          fi
+          git commit -m "refresh_results: $(date -u +%Y-%m-%d)"
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push; then
+              exit 0
+            fi
+            echo "push attempt ${attempt} lost a race; retrying"
+            sleep $((attempt * 5))
+          done
+          echo "could not push after 3 attempts" >&2
+          exit 1

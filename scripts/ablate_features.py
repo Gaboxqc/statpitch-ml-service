@@ -1,5 +1,6 @@
 """Pre-registered ablation of the momentum features (Roadmap §3, §1.5).
 
+    python scripts/build_features.py          # writes the frame, which is not tracked
     python scripts/ablate_features.py [--frame features.parquet]
 
 Three feature groups were added. The question is whether any of them carries

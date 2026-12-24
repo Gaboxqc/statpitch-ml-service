@@ -14,9 +14,8 @@ import json
 import logging
 import sys
 
-import pandas as pd
-
 from statpitch import decision_config, paths
+from statpitch.data import store
 from statpitch.decision import devig_selection as ds
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -27,8 +26,8 @@ def main() -> int:
     config = decision_config.config()
     benchmark = config.benchmark
 
-    odds = pd.read_parquet(paths.odds_file())
-    matches = pd.read_parquet(paths.matches_file())
+    odds = store.load("closing_odds")
+    matches = store.load("matches")
 
     training = benchmark.training_seasons()
     print(f"training seasons : {training}")

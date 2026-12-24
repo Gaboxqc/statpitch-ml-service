@@ -3,6 +3,8 @@
 **Status:** staking ENABLED under an explicitly **experimental** selection rule.
 **Version:** `dec-2026.08.1-experimental` (see §7 and §11 for exactly what
 "experimental" is claiming and what it is not).
+**Model:** rebuilt on 2026-12-24. **§14 describes the current model** and the
+faults that made earlier live predictions much worse than the figures in §1–§6.
 **Scope:** 15 European club competitions — 8 leagues, 5 domestic cups, 2 continental.
 The Primeira Liga, Eredivisie and Süper Lig were added on 2026-09-04. Their
 market side is measured (§5, §6); the **model** has not been retrained, so every
@@ -770,6 +772,115 @@ They are therefore emitted at `1 / p_model` and marked `pricing="model"`, beside
 `pricing="market"` for the quoted ones. A model-implied price is a real number
 and is not an offer: it can be displayed, and it cannot be taken. The field is
 what keeps a fixture list complete without implying that every row is bettable.
+
+---
+
+## 14. The rebuilt model, and why the old one was not what anyone was served
+
+*Added 2026-12-24.* Everything above §14 describes the earlier model unless it
+says otherwise. This section describes its replacement, and three faults that made
+the earlier figures untrue in production.
+
+### The live predictions had no form in them
+
+The league history spells clubs football-data.co.uk's way ("Bayern Munich"), the
+fixture list openfootball's ("FC Bayern München"). Ratings went through an alias
+map. Form, xG and rest days were looked up by the raw name and found nothing: xG
+was missing on every live fixture, form on 38% of them, and every club appeared to
+have rested for 30 days. No error was raised and no evaluation could show it,
+because evaluation used the history's own names.
+
+Measured on 52 upcoming fixtures against that day's bookmaker prices, de-vigged.
+"Expected log-loss" takes the market's probabilities as the truth:
+
+| predictions for the same 52 fixtures | expected log-loss | mean error per probability |
+|---|---|---|
+| equal chances for all three outcomes | 1.0986 | |
+| as published before this change | 1.0158 | 9.4 points |
+| rebuilt model | 0.9586 | 4.7 points |
+| the market itself | 0.9426 | |
+
+Beşiktaş v Rizespor was published as a 28% home win. The market said 70%; the
+rebuilt model says 60%. Fifty-two fixtures is a small sample and prices are not
+outcomes, so this shows that the fault was real and large, not how good the new
+model is. The next table does that.
+
+`data/identity.py` now gives each club one name, and training and live prediction
+build features with one function (`features/pipeline.py`). `coverage_gap` compares
+the two and logs an error for any column emptier live than in training.
+
+### No new results had arrived since 3 September
+
+Nothing in the repository fetched results. Four monthly retrains refitted
+byte-identical data, and 59 recorded bets were never settled because settlement was
+a stub. Club Elo, the strongest input, stopped answering in the same week.
+`refresh-results.yml` now fetches daily, settlement works, and a gated retrain
+refuses to run on results more than 24 days old in season.
+
+### What the model is now
+
+1. **Learned ratings** (`models/ratings.py`). Each club has an attack and a defence
+   strength, updated after every match in every competition, from four signals:
+   goals, shots on target, xG, and the goal rates its closing price implied.
+2. **A Poisson regression** on those ratings plus rest and congestion.
+3. **Boosted trees** on 77 features, as before but shallower and slower to fit.
+
+The goal rates are the geometric mean of 2 and 3, and go into the same Dixon-Coles
+matrix as before. The project's own ratings replace Club Elo's level, so the model
+no longer depends on that API being up, and it covers all eight leagues.
+
+**About the price signal.** The model learns from the closing prices of matches
+*already played*. The price of the match being predicted is never an input, and
+`tests/test_pipeline.py` checks that removing it changes nothing.
+
+### How good it is
+
+Walk-forward over eight seasons, 2016/17 to 2023/24; each is predicted by a model
+trained only on earlier ones. Settings were chosen on 2018/19, 2020/21 and 2021/22
+and confirmed on 2022/23 and 2023/24. The 2024/25 holdout has not been scored.
+
+| on identical matches | n | model | closing line | gap |
+|---|---|---|---|---|
+| previous model, five main leagues | 8,920 | | | +0.0198 |
+| **rebuilt model, all eight leagues** | 13,677 | 0.9720 | 0.9616 | **+0.0104** |
+
+By league the gap runs from +0.0078 (Serie A) to +0.0137 (Süper Lig). Against the
+previous recipe refitted on the same folds, match by match, the improvement is
+0.0103 log-loss over 24,200 matches, ten standard errors.
+
+**It still does not beat the closing line.** Refitting the shrinkage weight on
+11,120 matches from 2020/21 to 2023/24 again puts `w` at the bottom of its range:
+allowed to go negative, it does, with an interval that excludes zero. The market
+already knows what this model knows. Its better calibration is gone as well: ECE is
+0.0087 against the market's 0.0051 on those matches.
+
+**Where Club Elo is still better.** Continental ties. With no shared league, results
+alone compare clubs from different countries poorly. Adding Elo back improved
+log-loss from 0.9676 to 0.9641 over 1,062 UEFA matches and made the leagues worse
+(0.9835 to 0.9846), so it stays out. Fitting cups separately is the obvious next
+step.
+
+### The API for a pairing nobody precomputed
+
+`/predict` used to answer from a fixed formula on Club Elo. For league pairings it
+now uses the ratings and the regression, which need no xgboost. Scored by
+`scripts/evaluate_served_path.py`, trained on seasons before 2022/23:
+
+| 2022/23 and 2023/24 | n | regression | Elo formula |
+|---|---|---|---|
+| leagues | 3,699 | **0.9749** | 0.9889 |
+| domestic cups | 337 | 0.9580 | 0.9665 |
+| continental cups | 388 | 0.9753 | **0.9431** |
+
+Cups keep the formula: it is clearly better in continental ties, and the domestic
+difference is half a standard error. `prediction_source` says which one answered.
+
+### A stricter promotion gate
+
+The gate accepted any candidate within one standard deviation of the spread between
+seasons, about 0.018. That is wider than the whole distance between this model and
+the market, so it could not have refused a model that had lost everything. It now
+refits the incumbent on the same folds and compares match by match.
 
 ---
 

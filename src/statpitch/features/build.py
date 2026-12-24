@@ -32,10 +32,13 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict, deque
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
+
+from statpitch.models.ratings import RatingBook
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +78,8 @@ class _ClubState:
     xg_against: deque = field(default_factory=lambda: deque(maxlen=max(FORM_WINDOWS)))
     dates: deque = field(default_factory=lambda: deque(maxlen=60))
     last_date: pd.Timestamp | None = None
+    #: Matches with a result. `dates` also holds scheduled ones.
+    played: int = 0
 
     #: Venue-split history. Pooled form averages a club's home and away records
     #: together, which hides a real and large split: most clubs are markedly
@@ -230,6 +235,7 @@ class _ClubState:
         self.goals_for.append(scored)
         self.goals_against.append(conceded)
         self.dates.append(date)
+        self.played += 1
         self.last_date = date
         # Only appended when measured. Pushing a zero for an unmeasured match
         # would read as "created no chances" and drag every rolling xG down.
@@ -284,6 +290,11 @@ def merge_match_log(
         "match_id", "competition_id", "season", "date",
         "home_team", "away_team", "home_goals", "away_goals",
     ]
+    # Carried only when every source has it, so a minimal frame still merges.
+    sources = [f for f in (league_matches, cup_matches, fixtures)
+               if f is not None and not f.empty]
+    if sources and all("neutral_venue" in f.columns for f in sources):
+        columns.append("neutral_venue")
     frames = [league_matches[columns].copy()]
 
     if cup_matches is not None and not cup_matches.empty:
@@ -314,6 +325,9 @@ def build_features(
     matches: pd.DataFrame,
     elo_lookup: dict[tuple[str, pd.Timestamp], float] | None = None,
     xg_lookup: dict[str, tuple[float, float]] | None = None,
+    ratings: RatingBook | None = None,
+    shots_lookup: Mapping[str, tuple[float, float]] | None = None,
+    price_lookup: Mapping[str, tuple[float, float]] | None = None,
 ) -> pd.DataFrame:
     """Emit one feature row per match, using only earlier matches.
 
@@ -323,6 +337,15 @@ def build_features(
     `xg_lookup` maps match_id to that match's (home_xg, away_xg). It is consumed
     only when updating state *after* a row is emitted, so a match's own xG never
     reaches its own features.
+
+    `ratings` adds the learned attack/defence ratings (`models.ratings`), read
+    before each row and updated after it. `shots_lookup` maps match_id to shots on
+    target, and `price_lookup` to the goal rates its closing odds implied. Both feed
+    the ratings under the same rule: a match's own price is read only after its row
+    is written, so no feature contains the odds of the match it describes.
+
+    Club names must already be canonical (`data.identity`). State is keyed on the
+    name, so a club spelled two ways has two half-histories.
     """
     if matches.empty:
         return pd.DataFrame()
@@ -399,7 +422,7 @@ def build_features(
             row[f"{side}_goal_volatility"] = state.goal_volatility(max(FORM_WINDOWS))
             row[f"{side}_rest_days"] = state.rest_days(date)
             row[f"{side}_matches_14d"] = state.matches_within(date, CONGESTION_DAYS)
-            row[f"{side}_matches_played"] = len(state.dates)
+            row[f"{side}_matches_played"] = min(state.played, state.dates.maxlen)
 
         # Head-to-head, from the home side's perspective, prior meetings only.
         history = h2h[_pair_key(home, away)]
@@ -422,6 +445,12 @@ def build_features(
                 float("nan")
                 if home_elo is None or away_elo is None
                 else home_elo - away_elo
+            )
+
+        neutral = bool(getattr(m, "neutral_venue", False) or False)
+        if ratings is not None:
+            row.update(
+                ratings.features(m.competition_id, home, away, m.season, neutral=neutral)
             )
 
         # Derived differentials, which trees split on far more readily than the
@@ -462,12 +491,17 @@ def build_features(
         # This ordering is the leakage guarantee. Moving it above the append
         # would let each match contribute to its own features.
         #
-        # A scheduled fixture has no result, so there is nothing to record. It
-        # still gets a feature row — that is the point of including it — but it
-        # contributes nothing to either club's form, congestion or head-to-head.
-        # Guessing a result to keep the state machine fed would put an invented
-        # match into every subsequent fixture's features.
+        # A scheduled fixture has no result, so it contributes nothing to form,
+        # ratings or head-to-head: guessing one would put an invented match into
+        # every subsequent fixture's features.
+        #
+        # Its DATE is a different matter. That a club plays on Wednesday is known
+        # when Saturday is predicted, and ignoring it gave every fixture beyond
+        # the first the 30-day rest and empty fortnight of a club on holiday.
         if pd.isna(m.home_goals) or pd.isna(m.away_goals):
+            for state in (home_state, away_state):
+                state.dates.append(date)
+                state.last_date = date
             continue
 
         scored, conceded = int(m.home_goals), int(m.away_goals)
@@ -487,6 +521,17 @@ def build_features(
             own_elo=away_rating, opponent_elo=home_rating,
         )
         history.append((home_points, home))
+        if ratings is not None:
+            ratings.update(
+                m.competition_id, home, away, m.season,
+                {
+                    "goals": (scored, conceded),
+                    "sot": (shots_lookup or {}).get(m.match_id),
+                    "xg": (xg_lookup or {}).get(m.match_id),
+                    "price": (price_lookup or {}).get(m.match_id),
+                },
+                neutral=neutral,
+            )
 
     frame = pd.DataFrame(rows)
     log.info("features: %d rows, %d columns", len(frame), len(frame.columns))
@@ -551,6 +596,17 @@ MEASURED_INERT: frozenset[str] = frozenset(
 )
 
 
+#: Club Elo's columns, kept in the frame and out of the model.
+#:
+#: They were the strongest inputs the first model had. Beside `rate_*` they add
+#: nothing: 0.9846 log-loss with them and 0.9835 without, on five leagues over
+#: 2018/19-2021/22. They also come from one API that stopped answering in
+#: September 2026 and that never rated most Portuguese, Dutch or Turkish clubs, so
+#: leaving them in would make the model depend on a frozen number for no gain.
+#: Artifacts trained before 2026-12 still read them by name.
+SUPERSEDED_BY_RATINGS: frozenset[str] = frozenset({"home_elo", "away_elo", "elo_diff"})
+
+
 def feature_columns(frame: pd.DataFrame, *, include_inert: bool = False) -> list[str]:
     """Model input columns — everything that is neither an identifier, a target,
     nor measured to carry no information.
@@ -564,6 +620,8 @@ def feature_columns(frame: pd.DataFrame, *, include_inert: bool = False) -> list
     }
     if not include_inert:
         excluded |= MEASURED_INERT
+        if "rate_goals_sup" in frame.columns:
+            excluded |= SUPERSEDED_BY_RATINGS
     return [c for c in frame.columns if c not in excluded]
 
 

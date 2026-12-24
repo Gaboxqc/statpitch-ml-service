@@ -19,6 +19,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -69,6 +71,64 @@ def test_the_serving_requirements_cover_what_serving_needs():
 def test_render_builds_from_the_serving_subset(render):
     assert "requirements-serving.txt" in render
     assert "pip install -r requirements.txt" not in render
+
+
+# --- pinned versions ----------------------------------------------------------
+
+def _declared(name: str) -> list[Requirement]:
+    lines = (ROOT / name).read_text(encoding="utf-8").splitlines()
+    stripped = (line.split("#")[0].strip() for line in lines)
+    return [Requirement(line) for line in stripped if line]
+
+
+def _pinned(name: str) -> dict[str, set[str]]:
+    """Package to exact versions. Several when they differ by platform."""
+    pins: dict[str, set[str]] = {}
+    for line in (ROOT / name).read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith((" ", "#")):
+            continue
+        requirement = Requirement(line.removesuffix("\\").strip())
+        (spec,) = requirement.specifier
+        assert spec.operator == "==", f"{name}: {line} is not an exact version"
+        pins.setdefault(canonicalize_name(requirement.name), set()).add(spec.version)
+    return pins
+
+
+@pytest.mark.parametrize("stem", ["requirements", "requirements-serving"])
+def test_every_declared_package_is_pinned_inside_its_range(stem):
+    """Catches a requirements.in edit whose list was never regenerated.
+
+    The install would succeed without the new package and fail at import time,
+    in a scheduled job or on Render rather than here.
+    """
+    pins = _pinned(f"{stem}.txt")
+    for requirement in _declared(f"{stem}.in"):
+        versions = pins.get(canonicalize_name(requirement.name))
+        assert versions, f"{requirement.name} is missing from {stem}.txt; regenerate it"
+        for version in versions:
+            assert version in requirement.specifier, (
+                f"{stem}.txt pins {requirement.name} {version}, outside "
+                f"{requirement.specifier}; regenerate it"
+            )
+
+
+def test_serving_uses_the_same_versions_as_the_jobs():
+    """The jobs write the parquet artifacts the API reads."""
+    full = _pinned("requirements.txt")
+    for name, versions in _pinned("requirements-serving.txt").items():
+        assert versions <= full.get(name, set()), name
+
+
+@pytest.mark.parametrize("path", sorted(WORKFLOWS.glob("*.yml")), ids=lambda p: p.name)
+def test_every_workflow_installs_only_the_pinned_list(path):
+    installs = re.findall(r"pip install (.+)", path.read_text(encoding="utf-8"))
+    assert installs == ["-r requirements.txt", "-e . --no-deps"]
+
+
+def test_render_names_a_full_python_version(render):
+    """Render's docs require major.minor.patch in PYTHON_VERSION."""
+    version = re.search(r'PYTHON_VERSION\n(?:\s+#.*\n)*\s+value: "(.+?)"', render).group(1)
+    assert re.fullmatch(r"3\.11\.\d+", version)
 
 
 # --- the ephemeral disk -------------------------------------------------------

@@ -34,7 +34,8 @@ services:
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11"
+        # Render requires the full version here. Same one the lists are built for.
+        value: "3.11.18"
       # The deployed API answers questions; it does not keep records. See above.
       - key: STATPITCH_READ_ONLY
         value: "1"

@@ -9,8 +9,10 @@ Three repos: **statpitch-ml-service** (model, jobs, ML API on Render), **gabox-a
 | Repo | Install | Check |
 |---|---|---|
 | ML (Python 3.11) | `pip install -r requirements.txt && pip install -e . --no-deps` | `ruff check src tests scripts` · `pytest` |
-| gabox-api (Python 3.12) | `uv pip install -r pyproject.toml --extra dev` | `ruff check .` · `black --check api tests main.py` · `pytest -q` |
+| gabox-api (Python 3.12) | `uv sync --locked --extra dev` | `uv run ruff check .` · `uv run black --check api tests main.py` · `uv run pytest -q` |
 | Website (Node 22) | `npm ci` | `npm run format:check`, `lint`, `typecheck`, `test`, `build` |
+
+ML package versions: edit `requirements.in`, then regenerate the lists with the commands at its top. Never edit `requirements*.txt` by hand.
 
 Run the ML API: `STATPITCH_READ_ONLY=1 uvicorn statpitch.serving.app:app`. Run gabox-api: `uvicorn main:app --reload`.
 

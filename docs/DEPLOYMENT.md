@@ -161,7 +161,8 @@ Nothing on a request path imports xgboost, shap, optuna, scikit-learn or the
 scrapers — serving loads parquet artifacts, builds a score matrix and sums over
 it. The blueprint therefore installs
 [`requirements-serving.txt`](../requirements-serving.txt), which keeps hundreds of
-megabytes out of a 512 MB instance.
+megabytes out of a 512 MB instance. It lists exact versions and is generated from
+`requirements-serving.in`, so a redeploy installs what the last one did.
 
 That split is only safe because it is enforced: a test imports
 `statpitch.serving.app` in a subprocess and asserts none of the training stack

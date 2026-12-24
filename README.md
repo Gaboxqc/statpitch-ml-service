@@ -103,6 +103,10 @@ tests/                 Offline; no test touches the network
 python -m venv .venv && .venv/Scripts/python.exe -m pip install -r requirements.txt && .venv/Scripts/python.exe -m pip install -e . --no-deps
 ```
 
+Use Python 3.11, as CI does. `requirements.txt` holds exact versions and is
+generated: to add or update a package, edit `requirements.in` and run the
+commands at its top. Another Python version installs different ones.
+
 Run the suite:
 
 ```bash

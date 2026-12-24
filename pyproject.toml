@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -13,7 +13,8 @@ dynamic = ["dependencies"]
 where = ["src"]
 
 [tool.setuptools.dynamic]
-dependencies = { file = ["requirements.txt"] }
+# The ranges, not the generated list: setuptools cannot read its hashes.
+dependencies = { file = ["requirements.in"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

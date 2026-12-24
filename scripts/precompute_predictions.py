@@ -207,15 +207,30 @@ def main() -> int:
     explanations["model_version"] = version
 
     processed = paths.processed_dir()
+    # Fixtures played since the list was built keep the prediction they had. A new
+    # one would know the score.
+    done = set(fixtures["fixture_id"]) - set(assembled.upcoming["match_id"])
+    out = _keep_published(out, processed / "predictions.parquet", done)
+    explanations = _keep_published(explanations, processed / "explanations.parquet", done)
     out.to_parquet(processed / "predictions.parquet", index=False)
     explanations.to_parquet(processed / "explanations.parquet", index=False)
     _write_snapshot(assembled, model, version, processed / SNAPSHOT_FILE)
     log.info(
         "wrote %d predictions using %s, results through %s (mean lambda %.2f v %.2f)",
-        len(out), version, assembled.results_through.date(),
+        len(rows), version, assembled.results_through.date(),
         float(np.mean(lambda_home)), float(np.mean(lambda_away)),
     )
     return 0
+
+
+def _keep_published(new: pd.DataFrame, path: Path, fixture_ids: set[str]) -> pd.DataFrame:
+    if not fixture_ids or not path.exists():
+        return new
+    published = pd.read_parquet(path)
+    kept = published[published["fixture_id"].isin(fixture_ids)]
+    log.info("%s: kept %d rows for fixtures already played", path.name, len(kept))
+    # New rows first: the API reads the file's `results_through` from the first.
+    return pd.concat([new, kept], ignore_index=True) if len(kept) else new
 
 
 def _write_snapshot(

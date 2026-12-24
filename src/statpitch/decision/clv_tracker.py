@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -175,7 +176,14 @@ def settle(
     taken at the best quote and closed against the consensus measures the spread
     between those two sources, not the movement of the line — and produces a large
     positive CLV on every bet regardless of selection.
+
+    An entry flagged without a price records its result and nothing else. Nobody
+    could have taken it, so it has no profit and no line to beat, and a NaN here
+    would turn every average over the ledger into NaN.
     """
+    if math.isnan(entry.odds_taken):
+        entry.result = str(result)
+        return entry
     if str(closing_price_source) != entry.price_source:
         raise LedgerError(
             f"{entry.selection}: took a {entry.price_source} price and tried to settle "
@@ -189,7 +197,7 @@ def settle(
     entry.closing_price_source = str(closing_price_source)
     entry.result = str(result)
     entry.clv_pct = entry.odds_taken / float(odds_closing) - 1.0
-    if q_fair_closing is not None:
+    if q_fair_closing is not None and not math.isnan(entry.q_fair):
         # CLV in probability points (FR-26). Reported alongside the percentage
         # because the two disagreeing is the signature of a unit mismatch.
         entry.clv_prob = float(q_fair_closing) - entry.q_fair

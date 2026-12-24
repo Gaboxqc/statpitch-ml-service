@@ -110,3 +110,23 @@ def test_the_ratings_returned_are_the_ones_after_the_last_result(assembled):
     clubs = [assembled.spellings[c] for c in ("FC Bayern München", "Borussia Dortmund")]
     now = assembled.ratings.features(COMPETITION, *clubs, "2023-2024")
     assert now["rate_goals_home"] == pytest.approx(row["rate_goals_home"])
+
+
+def test_a_listed_fixture_that_has_been_played_is_not_predicted_again(tables):
+    """The list is weekly and results are daily; 68 of these existed on one Thursday."""
+    match = tables["matches"].sort_values("date").iloc[-1]
+    stale = FIXTURES.assign(
+        date=match["date"], home_team=match["home_team"], away_team=match["away_team"]
+    )
+    both = pd.concat([stale, FIXTURES.assign(fixture_id="f2")], ignore_index=True)
+    assert list(_assemble(tables, both).upcoming["match_id"]) == ["f2"]
+
+
+def test_a_second_meeting_months_later_is_still_a_fixture(tables, assembled):
+    match = tables["matches"].sort_values("date").iloc[0]
+    rematch = FIXTURES.assign(
+        season=match["season"], date=match["date"] + pd.Timedelta(days=60),
+        home_team=match["home_team"], away_team=match["away_team"],
+    )
+    played = pipeline.already_played(rematch, [tables["matches"]], assembled.index)
+    assert not played.any()

@@ -294,6 +294,9 @@ def settle_ledger(
 
     closes = odds if odds is not None else _load_closing_odds()
     index = ClubIndex.load()
+    if paths.fixtures_file().exists():
+        # Newly promoted clubs have no alias yet; the fixture list supplies one.
+        index = index.learn(results, pd.read_parquet(paths.fixtures_file()))
     played = _index_results(results, index)
 
     waiting = 0

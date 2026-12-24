@@ -126,6 +126,8 @@ class Artifacts:
     #: Which artifact produced them, for the per-fixture provenance a downstream
     #: store needs to tell fitted rows from Elo-fallback rows.
     predictions_model_version: str | None = None
+    #: fixture_id -> version, since a played fixture keeps its older prediction.
+    predicted_versions: dict[str, str] = field(default_factory=dict)
     #: Date of the newest result those predictions learned from.
     results_through: str | None = None
     #: fixture_id -> per-side SHAP contributions (FR-32), computed offline by the
@@ -201,6 +203,10 @@ class Artifacts:
             if "model_version" in predicted.columns and not predicted.empty:
                 artifacts.predictions_model_version = str(
                     predicted["model_version"].iloc[0]
+                )
+                artifacts.predicted_versions = dict(
+                    zip(predicted["fixture_id"].astype(str),
+                        predicted["model_version"].astype(str), strict=True)
                 )
             if "results_through" in predicted.columns and not predicted.empty:
                 artifacts.results_through = str(predicted["results_through"].iloc[0])

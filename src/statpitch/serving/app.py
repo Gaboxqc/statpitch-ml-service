@@ -1446,7 +1446,10 @@ def _fixture_rows(frame, *, with_predictions: bool) -> list[dict]:
             else:
                 row["prediction"] = prediction.as_dict()
                 row["prediction_source"] = prediction.source
-                row["prediction_model_version"] = prediction.source_version
+                row["prediction_model_version"] = (
+                    artifacts.predicted_versions.get(str(record.get("fixture_id")))
+                    if rates is not None else None
+                ) or prediction.source_version
                 # FR-32. Only attached where the prediction came from the model
                 # that produced them: an explanation of the fitted rates next to
                 # an Elo-fallback number would describe a prediction nobody made.

@@ -1,17 +1,44 @@
 {
   "matched": {
+    "ENG.PL": {
+      "Arsenal": "Arsenal FC",
+      "Aston Villa": "Aston Villa FC",
+      "Bournemouth": "AFC Bournemouth",
+      "Brentford": "Brentford FC",
+      "Brighton": "Brighton & Hove Albion FC",
+      "Chelsea": "Chelsea FC",
+      "Coventry": "Coventry City FC",
+      "Crystal Palace": "Crystal Palace FC",
+      "Everton": "Everton FC",
+      "Fulham": "Fulham FC",
+      "Hull": "Hull City AFC",
+      "Ipswich": "Ipswich Town FC",
+      "Leeds": "Leeds United FC",
+      "Liverpool": "Liverpool FC",
+      "Man City": "Manchester City FC",
+      "Man United": "Manchester United FC",
+      "Newcastle": "Newcastle United FC",
+      "Nott'm Forest": "Nottingham Forest FC",
+      "Sunderland": "Sunderland AFC",
+      "Tottenham": "Tottenham Hotspur FC"
+    },
     "POR.PRIMEIRA": {
-      "Academico Viseu": "Académico de Viseu FC",
-      "Estoril": "GD Estoril Praia",
-      "Sp Braga": "Sporting Clube de Braga",
-      "Sp Lisbon": "Sporting Clube de Portugal"
+      "Arouca": "FC Arouca",
+      "Estrela": "CF Estrela da Amadora",
+      "Gil Vicente": "Gil Vicente FC",
+      "Maritimo": "CS Marítimo",
+      "Nacional": "CD Nacional",
+      "Porto": "FC Porto",
+      "Santa Clara": "CD Santa Clara",
+      "Sp Braga": "Sporting Clube de Braga"
     }
   },
   "curated": {
-    "POR.PRIMEIRA": {
-      "Sp Lisbon": "Sporting Clube de Portugal"
+    "ENG.PL": {
+      "Man City": "Manchester City FC",
+      "Man United": "Manchester United FC"
     }
   },
   "unmatched": {},
-  "generated_at": "2026-12-24T12:07:02+00:00"
+  "generated_at": "2026-12-24T20:59:21+00:00"
 }

@@ -1,7 +1,7 @@
 # StatPitch v2 — Model Card
 
 **Status:** staking ENABLED under an explicitly **experimental** selection rule.
-**Version:** `dec-2026.08.1-experimental` (see §7 and §11 for exactly what
+**Version:** `dec-2026.12.1-experimental` (see §7 and §11 for exactly what
 "experimental" is claiming and what it is not).
 **Model:** rebuilt on 2026-12-24. **§14 describes the current model** and the
 faults that made earlier live predictions much worse than the figures in §1–§6.
@@ -732,7 +732,9 @@ measured rule on a new price panel.
 
 ## 12. The confidence tier, and why it is separate
 
-*Added 2026-09-01.*
+*Added 2026-09-01. Switched off 2026-12-24* (`selection_rule.fallback.enabled`): *a
+day with no qualifying price now shows no bet. Picks already in the ledger keep
+their tag and still settle. The rest of this section describes the tier as it ran.*
 
 §11's rule is a threshold, and most days nothing clears it: over 48 upcoming
 days, 11 carried a price at all and one produced a bet. A daily product cannot

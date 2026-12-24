@@ -30,8 +30,13 @@ BASE = {"base_home": DEFAULT_HOME_RATE, "base_away": DEFAULT_AWAY_RATE,
 
 def test_agrees_with_the_live_predictor():
     """The whole reason this module may exist separately from the predictor."""
-    predictor = Predictor(Artifacts.load())
-    prediction = predictor.predict("ENG.PL", "Arsenal", "Chelsea")
+    # League pairings are answered by the learned ratings when a snapshot is
+    # committed. This test is about the Elo formula, so the snapshot is removed
+    # and the source is asserted: comparing against another model proves nothing.
+    artifacts = Artifacts.load()
+    artifacts.snapshot = None
+    prediction = Predictor(artifacts).predict("ENG.PL", "Arsenal", "Chelsea")
+    assert prediction.source == "elo-poisson"
     ratings = prediction.home_rating, prediction.away_rating
     if any(r is None for r in ratings):
         pytest.skip("no measured ratings in this checkout")

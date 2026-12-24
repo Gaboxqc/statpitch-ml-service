@@ -1,5 +1,5 @@
 {
-  "config_version": "dec-2026.08.1-experimental",
+  "config_version": "dec-2026.12.1-experimental",
   "status": "experimental",
   "notes": [
     "NFR-12: every Decision Layer parameter lives here, never in code, so any historical",
@@ -215,12 +215,15 @@
     ],
     "max_per_day": 3,
     "fallback": {
-      "enabled": true,
+      "enabled": false,
       "basis": "confidence",
       "ranked_by": "p_model",
       "stake_fraction": 0.0005,
       "prefer_market_priced": true,
       "comment": [
+        "SWITCHED OFF 2026-12-24 by the owner: a day nothing clears the rule now",
+        "shows no bet. The text below records what the setting did while it was on.",
+        "",
         "A PRODUCT requirement, not a measured one, and the two must never be",
         "confused in the output. When no selection clears the Pinnacle rule on a",
         "day that has football, the single highest-confidence selection is",

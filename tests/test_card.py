@@ -502,6 +502,13 @@ def test_the_fallback_can_be_switched_off(fixtures, predictions, odds, fitted):
     assert (card["stake_fraction"] == 0.0).all()
 
 
+def test_the_shipped_config_forces_no_daily_pick():
+    """Switched off on purpose: a day nothing clears the rule is a day with no bet."""
+    from statpitch import decision_config
+
+    assert decision_config.config().selection_rule.fallback_enabled is False
+
+
 # --- every fixture carries a price (Part 1) -----------------------------------
 
 def test_an_unquoted_fixture_still_gets_model_implied_odds(

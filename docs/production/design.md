@@ -1,0 +1,185 @@
+# StatPitch: design for the production ML system
+
+**Status:** approved by Gabox, 2026-12-24. Implements `requirements.md` (R1 to R7).
+
+## 1. What exists and what changes
+
+```
+Data sources ──> ML repo: scheduled jobs ──> files in Git ──> ML API (Render)
+                      │                                            │
+                      └──> MLflow records (Neon)  NEW              v
+                                               gabox-api (Vercel + Postgres)
+                                                                   │
+                                                                   v
+                                                         Website (Vercel)
+```
+
+The shape stays the same: jobs calculate, Git stores, the APIs only read. New parts are MLflow, prediction scoring, a European model, a health check and written explanations.
+
+## 2. Problems found while designing
+
+These are live today and come first in `tasks.md`.
+
+| Problem | Evidence | Fix |
+|---|---|---|
+| The website's daily update has never worked on schedule | All 78 runs failed because `API_BASE_URL` and `API_MASTER_KEY` aren't set. GitHub switched the job off after 4 November. | Add both secrets, switch it back on |
+| Results can't be fetched to settle picks on the site | ESPN now answers "400" to the date ranges `scores_service.py` sends. Single days and whole months still work. | Ask by month, then filter |
+| The site only syncs 8 leagues | `statpitch_competitions` lists no cups | Add cups as they become ready |
+| Scheduled jobs run late or not at all | The 05:00 odds job ran at 12:05. A job set for every 2 hours ran about 3 times today. | Decision D4 |
+
+## 3. Decisions
+
+### D1. Where MLflow records live (R1)
+| | A. Neon database, no server | B. MLflow server on Render + Neon |
+|---|---|---|
+| For | Nothing to keep running; tested locally on Postgres | A web page anyone can open |
+| Against | The MLflow screen runs on your computer | About 460 MB of 512 MB used; needs a login |
+
+**Pick: A** (already chosen by Gabox).
+
+### D2. How jobs know which model is live (R1)
+| | A. Ask MLflow every time | B. A small `models/live.json` written at promotion |
+|---|---|---|
+| For | One source of truth | Daily jobs work when MLflow is down |
+| Against | A Neon outage stops predictions | Two places could disagree |
+
+**Pick: B.** MLflow decides and `live.json` is a copy. The health check compares them. Model files stay in GitHub Releases.
+
+### D3. Where saved predictions and scores live (R2)
+| | A. Files in Git, only ever added to | B. Tables in Postgres |
+|---|---|---|
+| For | The commit time shows the prediction came before kickoff | Easier to query |
+| Against | The repo grows slowly | Rows can be edited without trace |
+
+**Pick: A.** Proof is the point of the record. gabox-api keeps a copy for the website.
+
+### D4. How time-sensitive jobs start (R2, R3)
+Beating the closing price can only be measured with a price taken near kickoff.
+
+| | A. GitHub schedule only | B. Free Cloudflare Worker timer that starts the GitHub job |
+|---|---|---|
+| For | Nothing new | Starts close to the right time |
+| Against | Hours late, sometimes skipped | One more free account (5 timers allowed on the free plan) and one more token |
+
+**Pick: B** for the odds job only. The GitHub schedule stays as a backup. *This is a new service, so it needs your approval.*
+
+### D5. Cup fixtures and results (R4)
+| | A. ESPN scoreboard | B. The Odds API |
+|---|---|---|
+| For | Free, no key, covers all three European cups and the domestic cups | Documented and supported |
+| Against | Undocumented and can change, as it just did | Results cost credits and go back only 3 days |
+
+**Pick: A for fixtures and results, B for prices.** ESPN data is checked on arrival, and a bad reply raises an alert. ESPN also has the 2025/26 matches that openfootball lacks.
+
+### D6. The European model (R4)
+| | A. One model for everything, plus Club Elo | B. A small separate model for European matches |
+|---|---|---|
+| For | One thing to maintain | Adding Elo already helped European matches |
+| Against | Adding Elo made league predictions slightly worse | Fewer matches to learn from |
+
+**Pick: B.** It combines Club Elo with the project's own ratings. It goes live only if it does at least as well as today's Elo formula on past seasons. 2025/26 is not used to choose it.
+
+### D7. Who writes the explanations (R6)
+| | A. Hosted free API (Groq) | B. Small open model run inside the GitHub job |
+|---|---|---|
+| For | Better writing, fast | No account, key or limit; it can't be withdrawn |
+| Against | Published limit is about 100 requests a day; I couldn't confirm that free commercial use is allowed | Slower: roughly 30 minutes on the busiest day; plainer writing |
+
+**Pick: B.** DagsHub showed how quickly a free service can disappear. The checker in section 6 is the same for both, so switching later is cheap. Model choice is tested before we commit to one.
+
+### D8. Who can see the track record (R3)
+Today the settled bets and results are for Pro accounts only.
+
+| | A. Keep it Pro only | B. Totals public, individual picks Pro |
+|---|---|---|
+| For | More reason to upgrade | Visitors can check the proof before trusting it |
+| Against | Nobody can verify the claim | Gives away a paid feature in part |
+
+**Pick: B.**
+
+## 4. Data model
+
+**ML repo, new files** (`data/live/`)
+
+| File | Fields |
+|---|---|
+| `predictions/YYYY-MM.jsonl` | fixture, competition, kickoff, saved at, model version, home/draw/away probabilities |
+| `scores/YYYY-MM.jsonl` | fixture, model version, result, log loss, Brier, closing probabilities, closing source, market log loss |
+| `explanations.jsonl` | fixture, model version, text, source (`llm` or `template`), rejection reason |
+
+- Rows are only added. The prediction that counts is the last one saved before kickoff.
+- `data/bet_ledger.jsonl` gains `evidence` (`proven` or `experimental`), `shown`, and `closing_captured_at`. Old rows are marked `legacy` and left out of both results.
+
+**Closing price source:** football-data.co.uk for the leagues, as now. For cups, the last Pinnacle price saved within 3 hours of kickoff. If there is none, the pick settles without a closing-price result.
+
+**gabox-api, one additive migration**
+- new table `statpitch_performance`: competition, model version, evidence, matches, model and market log loss, Brier, picks, average gain over closing price, margin of error, updated at
+- `statpitch_selection.evidence` and `statpitch_fixture.explanation_text`, both nullable
+
+## 5. API contracts
+
+All changes add fields or routes. Nothing existing is renamed or removed.
+
+**ML API (Render)**
+- `GET /performance?competition_id=&model_version=` returns the totals above, plus `minimum_reached: true|false`
+- `/bets/today` and `/card/upcoming`: each pick gains `evidence`; experimental picks have `stake_fraction: 0`
+- `/fixtures/upcoming`: gains `explanation_text` and `explanation_source`
+
+**gabox-api (Vercel)**
+- `GET /statpitch/performance`: public, totals only
+- existing pick and fixture routes gain the same new fields, behind today's tier rules
+- `/statpitch/bets/today` must also include experimental picks. Today it, the stats, the match pages and the settlement all select on `stake_fraction > 0`, which would hide them.
+
+**Website**
+- Track Record: public totals, with Proven and Experimental shown separately
+- Bets: an "Experimental, no recommended stake" label
+- Match page: the written explanation, shown as plain text
+
+## 6. Main flows
+
+**Training:** fetch results → train → compare with the live model → log to MLflow → if not worse, move the `live` marker, write `live.json`, publish the file. If MLflow can't be reached, the run fails and the current model stays.
+
+**Picks:** save prices → apply the Pinnacle rule to every competition → label each pick → save all, show the best 3 → settle against the closing price.
+**Credits (estimate):** about 310 of 500 a month: 120 for the daily check and 190 for two prices per match day. To stay inside the limit, over/under and handicap prices are no longer fetched. The rule doesn't use them, but the site's "best overall bet" would lose real prices for those markets.
+
+**Explanations:** give the model only that match's facts → it writes 2 to 3 sentences → the checker extracts every number and club name and compares them with the facts → any mismatch, or words such as "guaranteed", means the template is used.
+**Limit of the checker:** it catches false numbers and names. A wrong claim without either, such as "in great form", can slip through, so the prompt bans claims that aren't in the facts and I review a sample by hand.
+
+**Health check (daily):** runs the R5 checks and opens or updates one GitHub issue per problem. The accuracy alert compares the last 400 scored matches with the validated gap and fires beyond 3 standard errors, to avoid false alarms.
+
+## 7. Error cases
+
+| What fails | What users see | What happens |
+|---|---|---|
+| Neon or MLflow down | Nothing changes | Training stops; alert |
+| Odds key missing or credits used up | "No bet today" with the reason | Alert |
+| ESPN changes or fails | Last known fixtures; results arrive late | Alert after 3 days without results |
+| Club name not recognised | The match is left out | Listed in the alert; never guessed |
+| Explanation model fails | Template text | Counted in the daily report |
+| Render asleep | The site shows its stored copy | Normal |
+
+## 8. Access and security
+
+| Risk | Protection |
+|---|---|
+| Neon connection string gives full access | Stored only as a GitHub Actions secret, in its own Neon project, separate from customer data |
+| Timer token could be misused | Limited to this repo's Actions, with no access to code; expires and is renewed. It could still start or cancel jobs. |
+| Secrets leaked in public logs or commits | Secret scan in CI; connection strings are masked. The repos are public. |
+| Outside pull requests running with secrets | Secrets are never given to workflows from forks |
+| Harmful text from ESPN or the LLM | Checked on arrival, length-limited, and shown as plain text, never HTML |
+| Free users reading paid data | Tier checks stay in gabox-api, with a test for each new route |
+| The ML API has no login or rate limit, so paid data can be read there directly | **Open question for you:** see below |
+| Reselling odds | The Odds API forbids offering its data through your own API. Elite API keys must not return raw bookmaker prices before anyone pays for them. |
+
+**Open question: protecting the ML API.** Anyone who finds the Render address can read every pick for free.
+- **A. Leave it open** for now: no work, fine while everything is a free trial.
+- **B. Require a shared key** between gabox-api and the ML API: a small change in both, but it breaks anyone using the ML API directly.
+
+**Pick: B**, before the site charges anyone. It isn't needed for January.
+
+## 9. Not verified yet
+
+- MLflow against a real Neon project (tested on local Postgres only)
+- How well a small model writes on GitHub's free machines
+- Whether The Odds API lists Pinnacle for the Conference League on the free plan
+- football-data.co.uk's terms for paid use

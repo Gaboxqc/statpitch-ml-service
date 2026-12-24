@@ -36,6 +36,14 @@ def tables():
     matches = matches[
         (matches["competition_id"] == COMPETITION) & matches["season"].isin(SEASONS)
     ]
+    # FIXTURES stands in for this one, as if it were still to come.
+    matches = matches[
+        ~(
+            (matches["season"] == "2023-2024")
+            & (matches["home_team"] == "Bayern Munich")
+            & (matches["away_team"] == "Dortmund")
+        )
+    ]
     ids = set(matches["match_id"])
     odds, xg = store.load("closing_odds"), store.load("match_xg")
     return {

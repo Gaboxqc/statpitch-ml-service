@@ -31,6 +31,9 @@ from statpitch.decision.market_engine import MarketBook
 from statpitch.models import knockout
 from statpitch.models.dixon_coles import ScoreMatrix, score_matrix
 from statpitch.models.entrant_prior import ELO_SCALE
+from statpitch.models.snapshot import FILENAME as SNAPSHOT_FILE
+from statpitch.models.snapshot import RatingSnapshot
+from statpitch.serving import contract
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +57,13 @@ ELO_GOAL_SENSITIVITY = 0.55
 #: getting right.
 LEAGUE_HOME_ADVANTAGE_ELO = 54.4
 CUP_HOME_ADVANTAGE_ELO = 24.6
+
+#: What produced a prediction's goal rates, best first. The full goal model, run
+#: offline for a known fixture; its rating half, run here for a league pairing
+#: nobody precomputed; or the fixed formula on Club Elo.
+FITTED_SOURCE = "fitted_goal_model"
+RATING_SOURCE = "rating_model"
+ELO_SOURCE = contract.SERVED_MODEL
 
 #: Formats played as a league table. Everything else is a knockout tie.
 LEAGUE_FORMATS = frozenset({"round_robin", "swiss_league_phase"})
@@ -87,16 +97,13 @@ class Artifacts:
     #:
     #: Populating these with the fitted model's per-competition environments and
     #: rho makes the served path WORSE: 0.9900 -> 0.9996 log-loss and ECE from
-    #: 0.01283 to 0.02424 over 3,569 matches (MODEL_CARD §3, reproduced by
-    #: `scripts/evaluate_served_path.py`). The environments are fitted as
+    #: 0.01283 to 0.02424 over 3,569 matches (MODEL_CARD §3). The environments are fitted as
     #: `base_margin` offsets under XGBoost's log link, with the trees learning the
     #: residual against them; this mapping is a multiplicative shift on a fixed
     #: base, and the offsets do not transfer into it.
     #:
-    #: The consequence is that production serves independent Poisson — rho is 0.0
-    #: for every competition — rather than Dixon-Coles. Closing that requires
-    #: serving actual fitted rates, which needs rolling-form features serving does
-    #: not have for an arbitrary fixture. Roadmap §8's precompute is the route.
+    #: So the Elo formula is independent Poisson. The fitted correction applies
+    #: only to rates that came from the fitted model or from `snapshot`.
     goal_environment: dict[str, tuple[float, float]] = field(default_factory=dict)
     rho: dict[str, float] = field(default_factory=dict)
     #: (competition_id, entry_stage) -> fitted Elo for clubs entering there (FR-9).
@@ -119,10 +126,15 @@ class Artifacts:
     #: Which artifact produced them, for the per-fixture provenance a downstream
     #: store needs to tell fitted rows from Elo-fallback rows.
     predictions_model_version: str | None = None
+    #: Date of the newest result those predictions learned from.
+    results_through: str | None = None
     #: fixture_id -> per-side SHAP contributions (FR-32), computed offline by the
     #: same run that produced the rates. Serving never computes these: `shap` is
     #: part of the training stack that `requirements-serving.txt` excludes.
     explanations: dict[str, dict[str, list[dict]]] = field(default_factory=dict)
+    #: Learned ratings and their regression, for pairings nobody precomputed. None
+    #: until a model that has them is promoted; the Elo formula answers meanwhile.
+    snapshot: RatingSnapshot | None = None
     #: Graded selections, built offline by `scripts/build_card.py` (Plan §4
     #: Phase B). None when the artifact is absent, which the API reports as a
     #: refusal rather than as an empty slate — "never built" and "computed and
@@ -190,6 +202,8 @@ class Artifacts:
                 artifacts.predictions_model_version = str(
                     predicted["model_version"].iloc[0]
                 )
+            if "results_through" in predicted.columns and not predicted.empty:
+                artifacts.results_through = str(predicted["results_through"].iloc[0])
 
         explanations_path = root / "explanations.parquet"
         if explanations_path.exists():
@@ -210,6 +224,10 @@ class Artifacts:
                     }
                 )
             artifacts.explanations = grouped
+
+        snapshot_path = root / SNAPSHOT_FILE
+        if snapshot_path.exists():
+            artifacts.snapshot = RatingSnapshot.load(snapshot_path)
 
         prior_path = paths.data_root() / "entrant_prior.json"
         if prior_path.exists():
@@ -322,14 +340,11 @@ class Prediction:
     odds_coverage: bool = True
     home_rating: Rating | None = None
     away_rating: Rating | None = None
-
-    @property
-    def fully_rated(self) -> bool:
-        """Both clubs carry a measured rating rather than a prior."""
-        return bool(
-            self.home_rating and self.home_rating.is_measured
-            and self.away_rating and self.away_rating.is_measured
-        )
+    #: What produced the goal rates (`FITTED_SOURCE` and so on), and which version.
+    source: str = ELO_SOURCE
+    source_version: str | None = None
+    #: Both clubs' strength was measured, by whatever produced the goal rates.
+    fully_rated: bool = False
 
     @property
     def one_x_two(self) -> tuple[float, float, float]:
@@ -371,6 +386,8 @@ class Prediction:
                 for side, r in (("home", self.home_rating), ("away", self.away_rating))
             },
             "fully_rated": self.fully_rated,
+            "prediction_source": self.source,
+            "prediction_model_version": self.source_version,
         }
         if self.tie is not None:
             out["tie"] = self.tie.as_dict()
@@ -462,6 +479,15 @@ class Predictor:
                 home_entry_stage=home_entry_stage, away_entry_stage=away_entry_stage,
             )
             rho = self.artifacts.rho.get(competition_id, 0.0)
+            source, version = ELO_SOURCE, contract.model_version()
+            if competition.competition_type == "league" and self.artifacts.snapshot:
+                learned = self.artifacts.snapshot.rates(
+                    competition_id, home, away, neutral=at_neutral
+                )
+                if learned is not None:
+                    lambda_home, lambda_away, rho = learned
+                    source = RATING_SOURCE
+                    version = self.artifacts.snapshot.model_version
         else:
             # Rates computed offline by the fitted goal model (Roadmap §8), which
             # needs rolling-form features this process does not have. Everything
@@ -469,6 +495,8 @@ class Predictor:
             # a precomputed fixture and a live one differ only in where the two
             # numbers came from, and the response says which.
             lambda_home, lambda_away, rho = rates
+            source = FITTED_SOURCE
+            version = self.artifacts.predictions_model_version
         matrix = score_matrix(
             lambda_home, lambda_away,
             rho=_safe_rho(rho, lambda_home, lambda_away),
@@ -492,6 +520,12 @@ class Predictor:
                 matrix, leg_two, first_leg_score=first_leg_score
             )
 
+        home_rating = self.artifacts.rate(
+            home, competition_id=competition_id, entry_stage=home_entry_stage
+        )
+        away_rating = self.artifacts.rate(
+            away, competition_id=competition_id, entry_stage=away_entry_stage
+        )
         return Prediction(
             competition_id=competition_id,
             home_team=home,
@@ -502,13 +536,20 @@ class Predictor:
             matrix=matrix,
             tie=tie,
             odds_coverage=competition.odds_coverage,
-            home_rating=self.artifacts.rate(
-                home, competition_id=competition_id, entry_stage=home_entry_stage
+            home_rating=home_rating,
+            away_rating=away_rating,
+            fully_rated=all(
+                rating.is_measured or (source != ELO_SOURCE and self._learned(club))
+                for club, rating in ((home, home_rating), (away, away_rating))
             ),
-            away_rating=self.artifacts.rate(
-                away, competition_id=competition_id, entry_stage=away_entry_stage
-            ),
+            source=source,
+            source_version=version,
         )
+
+    def _learned(self, club: str) -> bool:
+        """A club Club Elo never rated may still have a rating from its results."""
+        snapshot = self.artifacts.snapshot
+        return snapshot is not None and snapshot.knows(club)
 
     def predict_tie(
         self,

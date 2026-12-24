@@ -1,0 +1,113 @@
+"""Settlement of real-shaped entries (`ops.jobs.settle_ledger`)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pandas as pd
+import pytest
+
+from statpitch.decision import clv_tracker as clv
+from statpitch.ops import jobs
+
+FLAGGED = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
+LATER = datetime(2026, 12, 23, 9, 0, tzinfo=UTC)
+FIXTURE = "GER.BUNDESLIGA|2026-2027|FC Bayern München|SV Werder Bremen"
+
+
+def _entry(selection="1x2_home", source=clv.PriceSource.BEST, fixture=FIXTURE):
+    return clv.flag(
+        fixture_id=fixture, competition_id="GER.BUNDESLIGA", selection=selection,
+        market_family="1x2", odds_taken=1.50, price_source=source, p_model=0.68,
+        q_fair=0.68, grade="C", stake_fraction=0.01, kelly_lambda=0.25, w=0.0,
+        config_version="test", now=FLAGGED,
+    )
+
+
+@pytest.fixture
+def ledger_path(tmp_path):
+    return tmp_path / "ledger.jsonl"
+
+
+@pytest.fixture
+def results():
+    # football-data's spelling, as in the real results file.
+    return pd.DataFrame(
+        {
+            "match_id": ["m1"], "competition_id": ["GER.BUNDESLIGA"],
+            "season": ["2026-2027"], "date": [pd.Timestamp("2026-12-18")],
+            "home_team": ["Bayern Munich"], "away_team": ["Werder Bremen"],
+            "home_goals": [3], "away_goals": [1],
+        }
+    )
+
+
+@pytest.fixture
+def odds():
+    return pd.DataFrame(
+        {
+            "match_id": "m1", "snapshot": "close", "market": "1x2",
+            "selection": ["home", "draw", "away"],
+            "odds_avg": [1.38, 5.2, 7.5], "odds_max": [1.44, 5.6, 8.4],
+            "odds_pinnacle": [1.40, 5.3, 7.9],
+        }
+    )
+
+
+def _settle(ledger_path, results, odds, *entries, now=LATER):
+    ledger = clv.BetLedger(ledger_path)
+    for entry in entries:
+        ledger.append(entry)
+    outcome = jobs.settle_ledger(now=now, ledger_path=ledger_path, results=results, odds=odds)
+    return outcome, clv.BetLedger(ledger_path).entries
+
+
+def test_a_played_match_settles_across_the_two_name_spellings(ledger_path, results, odds):
+    outcome, (entry,) = _settle(ledger_path, results, odds, _entry())
+    assert outcome.counts["settled"] == 1
+    assert entry.result == "won"
+    assert entry.profit == pytest.approx(0.01 * 0.50)
+
+
+def test_a_best_price_closes_against_the_best_price(ledger_path, results, odds):
+    _, (entry,) = _settle(ledger_path, results, odds, _entry())
+    assert entry.odds_closing == pytest.approx(1.44)
+    assert entry.clv_pct == pytest.approx(1.50 / 1.44 - 1)
+
+
+def test_an_entry_mislabelled_consensus_is_not_credited_with_the_spread(
+    ledger_path, results, odds
+):
+    """Closing this against 1.38 would report +8.7% that never existed."""
+    _, (entry,) = _settle(
+        ledger_path, results, odds, _entry(source=clv.PriceSource.CONSENSUS)
+    )
+    assert entry.price_source == "best"
+    assert entry.clv_pct == pytest.approx(1.50 / 1.44 - 1)
+
+
+def test_a_losing_selection_loses_its_stake(ledger_path, results, odds):
+    _, (entry,) = _settle(ledger_path, results, odds, _entry(selection="1x2_away"))
+    assert entry.result == "lost"
+    assert entry.profit == pytest.approx(-0.01)
+
+
+def test_a_match_without_a_closing_price_stays_pending(ledger_path, results, odds):
+    outcome, (entry,) = _settle(ledger_path, results, odds.iloc[0:0], _entry())
+    assert not entry.is_settled
+    assert outcome.counts["unresolved"] == 1
+
+
+def test_an_entry_that_never_settles_is_reported(ledger_path, results, odds):
+    ghost = _entry(fixture="GER.BUNDESLIGA|2026-2027|Nobody|Nowhere")
+    outcome, _ = _settle(
+        ledger_path, results, odds, ghost, now=datetime(2027, 1, 20, tzinfo=UTC)
+    )
+    assert any("still have no result" in w for w in outcome.warnings)
+
+
+def test_settling_again_changes_nothing(ledger_path, results, odds):
+    _settle(ledger_path, results, odds, _entry())
+    before = ledger_path.read_text(encoding="utf-8")
+    jobs.settle_ledger(now=LATER, ledger_path=ledger_path, results=results, odds=odds)
+    assert ledger_path.read_text(encoding="utf-8") == before

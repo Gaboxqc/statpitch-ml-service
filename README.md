@@ -7,7 +7,13 @@ Specs live in `docs/`: `01_Requirements.md`, `02_Design.md`, `03_Tasks.md`. Ever
 module traces back to an FR/NFR and a design section; the docstrings carry those
 references so the code and the spec stay legible together.
 
-> **The headline result is negative, and it is the point.** The market-shrinkage
+> **The model was rebuilt in December 2026.** It now learns its own club ratings
+> from every result, shot and past price, covers all eight leagues, and closes about
+> half the previous gap to the closing line (+0.0198 to +0.0104 log-loss). The same
+> work found that live predictions had been made without form data, and that no
+> results had arrived since September. See MODEL_CARD §14.
+>
+> **The headline result is still negative, and it is the point.** The market-shrinkage
 > weight `w` fits at **0.000** on both criteria — this model does not beat the
 > closing line, and contributes nothing to any selection it makes: `p_used` is
 > the market's own probability and `model_edge` is exactly zero on every row.
@@ -43,11 +49,21 @@ src/statpitch/
     openligadb.py      Keyless DFB-Pokal fixtures, with the round parsed
     odds_api.py        The six cups nothing free reaches; needs a key, /events is free
     understat.py       Shot-based xG; club map derived from fixture identity
+    identity.py        One name per club, whichever source spelled it
+    store.py           Archive plus the current season's results; refuses to shrink
+    refresh.py         Fetches the current season, daily
   features/
+    pipeline.py        One path to feature rows, for training and live prediction
     build.py           Single chronological pass — the leakage guarantee (NFR-10)
   models/
     dixon_coles.py     The score matrix: one source of truth for ~60 markets (§6.1)
-    goals.py           Poisson rates with a per-competition base_margin offset
+    ratings.py         Attack and defence ratings learned online, from four signals
+    implied_goals.py   The goal rates a past closing price implies
+    rating_glm.py      Poisson regression on the ratings: the linear half
+    goals.py           Boosted trees blended with the regression; the goal model
+    snapshot.py        The ratings in a form the API can carry without xgboost
+    training.py        Walk-forward validation, paired and against the market
+    registry.py        Every trained artifact, and the promotion gate
     calibration.py     Reliability curves and ECE (FR-16b)
     entrant_prior.py   Entry-round Elo prior for unrated cup clubs (FR-9)
     knockout.py        Extra time and shootouts, measured not assumed (FR-8, FR-7)
@@ -65,18 +81,19 @@ src/statpitch/
     predictor.py       Format-aware inference, artifacts loaded once (§5.3, §7)
     app.py             FastAPI; refusals carry the measurement behind them
   ops/
-    jobs.py            flag_card and settle_ledger, idempotent and clock-honest
+    jobs.py            Results, fixtures, flagging, settlement; idempotent
 data/
   competitions.json    15 competitions, incl. the odds_coverage gate
   decision_config.json Experimental: the Pinnacle rule, and what it does not claim
-  processed/           matches_clean, closing_odds, features, elo_ratings_all, …
+  processed/           matches_clean, closing_odds, elo_ratings_all, …
+  processed/season/    The current season, rewritten daily by refresh-results.yml
   processed/live_odds.parquet  Append-only capture log of pre-match prices
   processed/card.parquet       Graded selections; empty slate, computed reason
 docs/05_Gaps_and_Plan.md  The three blockers on bets, and the plan to clear them
 docs/MODEL_CARD.md     What was measured, what failed, and what it means
 docs/DEPLOYMENT.md     Scheduled jobs, Render blueprint, and the free-tier limits
 render.yaml            Free-plan blueprint; read-only, serving deps only
-.github/workflows/     CI, plus the two scheduled ledger jobs
+.github/workflows/     CI and the scheduled jobs (docs/DEPLOYMENT.md)
 tests/                 Offline; no test touches the network
 ```
 
@@ -102,9 +119,17 @@ Add `--dry-run` to parse and report without writing, or `--force` to re-download
 rather than reuse the cache. Re-running over cached files is how a parser change
 is picked up — `odds_bfe` was added that way.
 
+Train, and see how it compares with the promoted model and the closing line
+(about two minutes; `--dry-run` writes nothing):
+
+```bash
+python scripts/train.py --dry-run
+```
+
 ## Current state
 
-Phases 0–9 complete, plus Plan Phases A–F. **1,297 tests**, all offline.
+Phases 0–9 complete, plus Plan Phases A–F and the December 2026 model rebuild.
+Tests are all offline.
 
 Covers the Premier League, LaLiga, Bundesliga, Serie A, Ligue 1 and — since
 2026-09 — the Primeira Liga, Eredivisie and Süper Lig, plus five domestic cups
@@ -136,17 +161,22 @@ only ones the Decision Layer may operate on; see `odds_coverage` in
 Ingested: **64,795 matches** — 59,079 league (1993/94–), 5,716 cup and
 continental — **417,631 tidy odds rows**, **1,274,186 Club Elo rating intervals**
 across 428 clubs, and Understat xG joined on **100.0%** of covered fixtures.
-**61,321 feature rows**, 74 columns.
+**90,980 feature rows**, 77 model inputs.
 
 ### What the evaluation says
 
-| | log-loss | accuracy | ECE |
-|---|---|---|---|
-| Dixon-Coles + xG | 0.9845 | 0.5264 | **0.00317** |
-| market (de-vigged close) | **0.9698** | **0.5439** | 0.01012 |
+On identical matches, 2016/17 to 2023/24, each season predicted from earlier ones:
 
-`w` = 0.000, CI [0.000, 0.100] on log-loss and [0.000, 0.215] on log-growth. The
-blend is the market. The full account — what was tried against this, what the
+| | matches | gap to the closing line (log-loss) |
+|---|---|---|
+| previous model, five leagues | 8,920 | +0.0198 |
+| **rebuilt model, eight leagues** | 13,677 | **+0.0104** |
+
+The final test on 2024/25, a season kept out of every decision and scored once,
+gives **+0.0115** against the previous recipe's +0.0246 on 2,692 matches.
+
+For the previous model, `w` = 0.000, CI [0.000, 0.100] on log-loss and [0.000, 0.215] on log-growth. The
+blend is the market, and refitting it for the new model gives zero again. The full account — what was tried against this, what the
 odds-coverage gap means, and the eight corrections to the spec — is in the
 [model card](docs/MODEL_CARD.md).
 
@@ -160,7 +190,7 @@ instead: FA Cup round-3 entrants come back at 1790 Elo against round-1's 1331, a
 
 ## Deployment
 
-Two scheduled GitHub Actions jobs and one Render web service, all free-tier.
+Scheduled GitHub Actions jobs and one Render web service, all free-tier.
 Full detail, including the failure modes they are built around, is in
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 

@@ -45,6 +45,7 @@ import pandas as pd
 
 from statpitch import paths, taxonomy
 from statpitch.data import club_elo as ce
+from statpitch.data import store
 from statpitch.data.http import FetchError, PoliteSession
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
@@ -66,7 +67,7 @@ def clubs_needed(competition_ids: list[str]) -> dict[str, str]:
     `NAME_ALIASES` first, then match against the roster constrained by the
     country in the `competition_id` prefix.
     """
-    matches = pd.read_parquet(paths.matches_file())
+    matches = store.load("matches")
     roster = pd.read_parquet(paths.processed_dir() / "clubelo_roster_full.parquet")
 
     needed: dict[str, str] = {}

@@ -83,6 +83,12 @@ class Entry:
     metrics: dict[str, Any]
     promoted: bool = False
     notes: str = ""
+    #: Whether the artifact blends in the linear rating model. False for every
+    #: entry written before that existed.
+    linear: bool = False
+    #: Date of the newest result the features saw. Four entries in a row once had
+    #: identical inputs and nothing in the registry said so.
+    results_through: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -216,7 +222,11 @@ def _walk_forward(entry: Entry) -> dict[str, Any]:
 
 
 def gate(
-    candidate: Entry, incumbent: Entry | None, *, margin: float = 1.0
+    candidate: Entry,
+    incumbent: Entry | None,
+    *,
+    margin: float = 1.0,
+    paired: dict[str, float] | None = None,
 ) -> GateDecision:
     """Roadmap §11.2. A new artifact serves only if it is not worse.
 
@@ -231,6 +241,12 @@ def gate(
     fold-to-fold spread — because a difference smaller than the disagreement
     between seasons is not a difference. Comparing means alone promotes noise,
     which is the entire reason `aggregate` reports a standard deviation.
+
+    `paired` is `training.compare` over both models refitted on the same folds, and
+    it decides whenever it is supplied: the candidate may be at most `margin`
+    standard errors of the paired difference worse. The fold-spread rule remains
+    for callers without one, but it is a weak test. Its threshold is about 0.018,
+    wide enough to pass a model that has lost everything it ever gained.
 
     Refusals are as informative as promotions: the reason is recorded either way,
     so a run that declined can be read months later without rerunning it.
@@ -264,6 +280,26 @@ def gate(
             candidate=candidate.version,
             incumbent=None,
             candidate_log_loss=candidate_loss,
+        )
+
+    if paired is not None and paired.get("n"):
+        improvement, error = paired["improvement"], paired["standard_error"]
+        promote = improvement >= -margin * error
+        return GateDecision(
+            promote=promote,
+            reason=(
+                f"{improvement:+.5f} log-loss improvement over {incumbent.version} "
+                f"on {int(paired['n'])} shared matches (t={paired['t']:+.2f}); "
+                f"worse by more than {margin:g} standard error(s) of {error:.5f}"
+                if not promote
+                else f"{improvement:+.5f} log-loss improvement over {incumbent.version} "
+                f"on {int(paired['n'])} shared matches (t={paired['t']:+.2f})"
+            ),
+            candidate=candidate.version,
+            incumbent=incumbent.version,
+            candidate_log_loss=paired["candidate_log_loss"],
+            incumbent_log_loss=paired["incumbent_log_loss"],
+            noise=error,
         )
 
     incumbent_metrics = _walk_forward(incumbent)

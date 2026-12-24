@@ -177,13 +177,11 @@ jobs:
       # retrain. Committing ratings is mechanical and safe to automate; deciding
       # that a new model should replace the incumbent is not, and `retrain.yml`
       # already owns that decision behind `train.py --gate`. The follow-on after
-      # this lands is build_fixtures.py, then build_features.py, then a gated
-      # retrain — run deliberately, not as a side effect of an outage ending.
+      # this lands is build_fixtures.py, then a gated retrain — run deliberately, not as a side effect of an outage ending.
       - name: What to do next
         if: steps.probe.outputs.up == 'true'
         run: |
           echo "Club Elo ratings are current."
           echo "Follow-on, run deliberately:"
           echo "  python scripts/build_fixtures.py    # eight-league fixture list"
-          echo "  python scripts/build_features.py --verify && python scripts/build_features.py"
           echo "  python scripts/train.py --gate"

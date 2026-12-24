@@ -118,3 +118,35 @@ def test_gate_decides_but_does_not_promote():
     # Nothing moved: the gate reports, the caller acts.
     assert candidate.promoted is False
     assert incumbent.promoted is True
+
+
+# --- the paired comparison ----------------------------------------------------
+
+def _paired(improvement: float, error: float = 0.001) -> dict[str, float]:
+    return {
+        "improvement": improvement, "standard_error": error, "t": improvement / error,
+        "n": 10_000, "candidate_log_loss": 0.97 - improvement, "incumbent_log_loss": 0.97,
+    }
+
+
+def test_the_paired_result_overrules_the_published_means():
+    """The means come from different matches; the paired result does not."""
+    better_looking, incumbent = _entry("goals-2", mean=0.90), _entry("goals-1", mean=0.99)
+    assert not registry.gate(better_looking, incumbent, paired=_paired(-0.005)).promote
+    worse_looking = _entry("goals-3", mean=1.10)
+    assert registry.gate(worse_looking, incumbent, paired=_paired(0.005)).promote
+
+
+def test_a_loss_inside_the_old_tolerance_is_now_refused():
+    """Fold spread let through anything up to 0.018 worse."""
+    decision = registry.gate(
+        _entry("goals-2", mean=0.995), _entry("goals-1"), paired=_paired(-0.005)
+    )
+    assert not decision.promote
+    assert "worse" in decision.reason
+
+
+def test_a_statistical_tie_is_promoted_for_its_fresher_data():
+    assert registry.gate(
+        _entry("goals-2"), _entry("goals-1"), paired=_paired(-0.0005)
+    ).promote

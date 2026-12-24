@@ -50,7 +50,10 @@ class Benchmark:
     secondary_price_column: str | None
     secondary_first_season: str | None
     secondary_last_season: str | None
+    #: Reserved from studies of prices and selection rules.
     holdout_season: str
+    #: Reserved from the goal model. Moves on once a season has had its final test.
+    model_holdout_season: str
     post_break_season_held_separately: str | None
 
     def covers(self, season: str, odds_regime: str | None = None) -> bool:
@@ -395,6 +398,7 @@ def _parse_benchmark(raw: dict[str, Any]) -> Benchmark:
         secondary_first_season=secondary_window.get("first_season"),
         secondary_last_season=secondary_window.get("last_season"),
         holdout_season=holdout,
+        model_holdout_season=raw.get("model_holdout_season", holdout),
         post_break_season_held_separately=raw.get("post_break_season_held_separately"),
     )
 

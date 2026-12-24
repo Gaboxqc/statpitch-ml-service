@@ -150,16 +150,18 @@ you how much to trust the prediction.
 | value | meaning |
 |---|---|
 | `fitted_goal_model` | the trained model, using precomputed rolling-form features |
+| `rating_model` | the trained model's rating half, for a league pairing nobody precomputed |
 | `elo-poisson` | fallback: goal rates derived from Elo ratings alone |
 
-The fallback is measurably weaker (+0.0064 log-loss). It appears for fixtures that
-were not in the last precompute run — typically a newly added fixture. Worth
-surfacing, or at least storing.
+`prediction_model_version` beside it names the version of whichever one answered.
+The last two appear for fixtures that were not in the last precompute run, typically
+newly added ones, and are measurably weaker (MODEL_CARD §14). Worth surfacing, or at
+least storing. `/predict` returns the same two fields.
 
 **`fully_rated`** (inside `prediction`)
 
-`false` means at least one club had no measured Elo rating and fell back to a
-prior. The prediction is still a well-formed number, and it is a much weaker claim.
+`false` means at least one club's strength was not measured, by Club Elo or by the
+model's own ratings, and fell back to a prior. The prediction is still a well-formed number, and it is a much weaker claim.
 This exists because it once did not: 187 clubs known only as cup entrants silently
 defaulted to the same rating, and two fourth-tier sides came back as equals of each
 other and of the club hosting them. Check it before showing a confident number.
@@ -484,10 +486,16 @@ Poll before a sync batch.
   "clubs_rated": 456,
   "club_name_aliases": 477,
   "entrant_prior_buckets": 7,
+  "results_through": "2026-12-22",
+  "goal_model_version": "goals-20261224-0a1b2c3d",
   "decision_config": "dec-2026.08.0-placeholder",
   "model_version": "elo-poisson-2.0.0.dev0"
 }
 ```
+
+`results_through` is the date of the newest match result the predictions know
+about. If it is more than a few days old in season, the results feed has stopped,
+whatever else looks healthy.
 
 `status` is `ok` or `starting`. **A failure to load artifacts returns `ready: false`
 with an `error` field, not a 500** — so your job can distinguish "still booting"

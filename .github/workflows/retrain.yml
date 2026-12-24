@@ -2,11 +2,9 @@ name: Retrain
 
 # 03:00 UTC on the first of the month, and on demand.
 #
-# Monthly, not weekly. Retraining answers "is there a better model now", and that
-# only changes when the data does — a new season's results accrue over months,
-# and `features.parquet` is rebuilt by hand today. Running it weekly would spend
-# runner minutes producing a candidate the gate refuses for want of any change,
-# which trains a reader to ignore the one week it does not.
+# Monthly, not weekly. The learned ratings follow every result daily, through
+# refresh-results.yml, without refitting anything. What a retrain changes is how
+# much weight the model gives them, and a week of matches does not move that.
 #
 # Fixtures move on a different clock and are refreshed weekly by
 # refresh-fixtures.yml, which no longer retrains to get its artifact back.
@@ -40,11 +38,16 @@ jobs:
           pip install -r requirements.txt
           pip install -e . --no-deps
 
-      # --gate is what makes an unattended retrain safe: a candidate replaces the
-      # incumbent only if its walk-forward score is within one standard deviation
-      # of the incumbent's own fold noise, and a refusal is recorded with its
-      # reason rather than failing the run. A month where nothing moved rebuilds
-      # the boosters and leaves the registry untouched.
+      # Four retrains in a row fitted the same frozen results. Fetching them here
+      # as well as daily means a manual run is never a refit of old data, and
+      # the gate refuses outright if the newest result is weeks old.
+      - name: Fetch the latest results
+        run: python -m statpitch.ops.jobs refresh_results
+
+      # --gate is what makes an unattended retrain safe. The incumbent's recipe is
+      # refitted on the same folds and the two are compared match by match; the
+      # candidate is promoted only if it is not worse. A refusal is recorded with
+      # its reason rather than failing the run.
       - name: Train and gate
         run: python scripts/train.py --gate --notes "retrain.yml $(date -u +%Y-%m-%d)"
 
@@ -69,12 +72,18 @@ jobs:
           set -euo pipefail
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          paths="models/registry.json data/processed/fixtures.parquet data/processed/predictions.parquet data/processed/explanations.parquet"
-          if git diff --quiet -- $paths; then
+          # Everything the steps above write: refresh_fixtures also captures odds
+          # and rebuilds the card, and those used to be thrown away here.
+          git add models/registry.json data/processed/season \
+            data/processed/fixtures.parquet data/processed/predictions.parquet \
+            data/processed/explanations.parquet data/processed/live_odds.parquet \
+            data/processed/fixture_odds_map.json data/processed/fixture_club_elo_map.json \
+            data/processed/card.parquet
+          git add -A data/processed/rating_snapshot.json 2>/dev/null || true
+          if git diff --cached --quiet; then
             echo "registry and artifacts unchanged; nothing to commit"
             exit 0
           fi
-          git add $paths
           git commit -m "retrain: $(date -u +%Y-%m-%d)"
           for attempt in 1 2 3; do
             if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push; then

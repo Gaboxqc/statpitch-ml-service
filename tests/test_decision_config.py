@@ -167,6 +167,13 @@ def test_max_odds_may_never_be_the_benchmark_price(tmp_path, cfg):
         load(_write(tmp_path, raw))
 
 
+def test_the_model_reserves_a_season_that_has_not_had_its_final_test(cfg):
+    from statpitch import paths
+
+    season = cfg.benchmark.model_holdout_season
+    assert not (paths.data_root() / f"final_test_{season.replace('-', '_')}.json").exists()
+
+
 def test_holdout_outside_the_window_is_rejected(tmp_path, cfg):
     raw = _base(cfg)
     raw["benchmark"]["holdout_season"] = "2015-2016"

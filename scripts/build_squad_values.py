@@ -39,6 +39,7 @@ import unicodedata
 import pandas as pd
 
 from statpitch import paths
+from statpitch.data import store
 from statpitch.data import transfermarkt as tm
 
 log = logging.getLogger("squad_values")
@@ -227,7 +228,7 @@ def main() -> int:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    matches = pd.read_parquet(paths.matches_file())
+    matches = store.load("matches")
     log_clubs = {
         str(competition): set(group["home_team"]) | set(group["away_team"])
         for competition, group in matches.groupby("competition_id")

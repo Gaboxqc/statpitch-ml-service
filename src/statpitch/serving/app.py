@@ -145,7 +145,8 @@ class PredictionResponse(contract.OpenModel):
     probabilities: dict[str, float]
     expected_goals: dict[str, float]
     odds_coverage: bool
-    #: False when either club's rating is a prior rather than a measured Elo. Part
+    #: False when either club's strength is a prior rather than measured, by Club
+    #: Elo or, where the learned ratings answered, by the club's own results. Part
     #: of the contract because it once was not: 187 of 428 clubs silently fell
     #: through to a flat 1400 and the probabilities could not express it.
     fully_rated: bool
@@ -312,6 +313,9 @@ def health() -> dict:
         "clubs_rated": len(artifacts.elo),
         "club_name_aliases": len(artifacts.aliases),
         "entrant_prior_buckets": len(artifacts.entrant_prior),
+        # How old the football is. Every job can be green while this stands still.
+        "results_through": artifacts.results_through,
+        "goal_model_version": artifacts.predictions_model_version,
     }
 
 
@@ -1419,10 +1423,9 @@ def _fixture_rows(frame, *, with_predictions: bool) -> list[dict]:
             "odds_coverage": bool(record.get("odds_coverage", False)),
         }
         if with_predictions:
-            # Precomputed rates come from the fitted goal model; the Elo mapping
-            # is the fallback for a fixture that was never precomputed. They
-            # differ by +0.0064 log-loss (MODEL_CARD §3), so which one answered
-            # is part of the answer rather than an implementation detail.
+            # Precomputed rates come from the full goal model. A fixture that was
+            # never precomputed gets the rating model or the Elo formula, which
+            # are measurably worse, so which one answered is part of the answer.
             artifacts = engine.artifacts
             rates = artifacts.predicted_rates.get(str(record.get("fixture_id")))
             try:
@@ -1442,14 +1445,8 @@ def _fixture_rows(frame, *, with_predictions: bool) -> list[dict]:
                 row["prediction_error"] = f"{type(exc).__name__}: {exc}"
             else:
                 row["prediction"] = prediction.as_dict()
-                row["prediction_source"] = (
-                    "fitted_goal_model" if rates is not None else contract.SERVED_MODEL
-                )
-                row["prediction_model_version"] = (
-                    artifacts.predictions_model_version
-                    if rates is not None
-                    else contract.model_version()
-                )
+                row["prediction_source"] = prediction.source
+                row["prediction_model_version"] = prediction.source_version
                 # FR-32. Only attached where the prediction came from the model
                 # that produced them: an explanation of the fitted rates next to
                 # an Elo-fallback number would describe a prediction nobody made.

@@ -65,8 +65,10 @@ from scipy import stats
 from sklearn.metrics import log_loss
 
 from statpitch import decision_config, paths, taxonomy
+from statpitch.data import store
 from statpitch.decision import devig
 from statpitch.features import build as fb
+from statpitch.features import pipeline
 from statpitch.models import training
 
 log = logging.getLogger("market")
@@ -95,7 +97,7 @@ PARAMS = {
 
 def market_probabilities() -> pd.DataFrame:
     """De-vigged closing consensus per match, as a (match_id, H, D, A) frame."""
-    odds = pd.read_parquet(paths.odds_file())
+    odds = store.load("closing_odds")
     close = odds[
         (odds["snapshot"] == "close")
         & (odds["market"] == "1x2")
@@ -172,11 +174,11 @@ def main() -> int:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    frame = fb.drop_burn_in(pd.read_parquet(paths.processed_dir() / "features.parquet"))
+    frame = pipeline.training_frame()
     frame = frame[frame["result"].notna() & frame["competition_id"].isin(LEAGUES)]
     frame = frame.merge(market_probabilities(), on="match_id", how="inner")
 
-    holdout = decision_config.config().benchmark.holdout_season
+    holdout = decision_config.config().benchmark.model_holdout_season
     seasons = training.eligible_seasons(frame, holdout)
     training.assert_holdout_untouched(seasons, holdout)
     frame = frame[frame["season"].isin(seasons)].reset_index(drop=True)

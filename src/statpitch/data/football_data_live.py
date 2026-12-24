@@ -191,18 +191,18 @@ CLUB_ALIASES: dict[str, dict[str, str]] = {
         "Nijmegen": "NEC",
     },
     "TUR.SUPERLIG": {
-        "Buyuksehyr": "Basaksehir",
-        "Goztep": "Goztepe",
-        "Amedspor": "Amed SK",
+        "Buyuksehyr": "İstanbul Başakşehir",
+        "Goztep": "Göztepe",
+        "Amedspor": "Amed",
         # The live feed spells the CURRENT Erzurum club "Erzurumspor"; the
-        # fixture list calls it "Erzurum BB". They are the same club here, and
+        # fixture list calls it "BB Erzurumspor". They are the same club here, and
         # the mapping is safe because this table is scoped to the live feed,
         # which only ever describes the season being played.
         #
         # It is NOT safe to generalise that to the archive, where the same
         # string means two different clubs in two different eras — see the note
         # on `Erzurum` in `club_elo.NAME_ALIASES`.
-        "Erzurumspor": "Erzurum BB",
+        "Erzurumspor": "BB Erzurumspor",
     },
 }
 

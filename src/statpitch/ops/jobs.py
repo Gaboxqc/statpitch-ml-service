@@ -35,7 +35,10 @@ from pathlib import Path
 import pandas as pd
 
 from statpitch import decision_config, paths
+from statpitch.data import store
+from statpitch.data.identity import ClubIndex
 from statpitch.decision import clv_tracker as clv
+from statpitch.decision.devig import devig
 
 log = logging.getLogger(__name__)
 
@@ -182,10 +185,11 @@ def flag_card(
                 selection=str(record["selection_key"]),
                 market_family=str(record["market_family"]),
                 odds_taken=float(record["odds_max"]),
-                # The price came from the best-of-N column while the fair
-                # probability came from the consensus (FR-16a), so the ledger
-                # records the source that actually quoted it.
-                price_source=clv.PriceSource.CONSENSUS,
+                # The price is the best-of-N quote (FR-16a), so it must close
+                # against the best-of-N close. This said CONSENSUS until
+                # 2026-12, and settling that way would have read the spread
+                # between the two as closing-line value on every bet.
+                price_source=clv.PriceSource.BEST,
                 p_model=float(record["p_used"]),
                 q_fair=float(record["q_fair"]),
                 grade=str(record["grade"]),
@@ -237,6 +241,7 @@ def settle_ledger(
     scheduled_for: datetime | None = None,
     ledger_path: Path | None = None,
     results: pd.DataFrame | None = None,
+    odds: pd.DataFrame | None = None,
 ) -> JobResult:
     """Settle pending entries against played results (FR-26).
 
@@ -287,23 +292,180 @@ def settle_ledger(
         )
         return result
 
-    # Closing prices are what settlement needs, and this stack has no live feed —
-    # so an entry can only be settled once football-data.co.uk publishes the
-    # week's file. Anything younger stays pending on purpose.
-    result.counts["unresolved"] = len(pending)
-    result.reason = (
-        f"{len(pending)} entries remain pending: settlement needs a published "
-        "closing price from the same source the price was taken at, and "
-        "football-data.co.uk publishes after the fact. They settle on a later run."
-    )
+    closes = odds if odds is not None else _load_closing_odds()
+    index = ClubIndex.load()
+    played = _index_results(results, index)
+
+    waiting = 0
+    unlisted: list[str] = []
+    for entry in pending:
+        _correct_price_source(entry)
+        match = _find_match(entry, played, index)
+        if match is None:
+            if _is_overdue(entry, ran_at):
+                unlisted.append(entry.fixture_id)
+            waiting += 1
+            continue
+        quote = _closing_quote(entry, match["match_id"], closes)
+        outcome = _one_x_two_result(entry.selection, match)
+        if quote is None or outcome is None:
+            waiting += 1
+            continue
+        clv.settle(
+            entry,
+            odds_closing=quote[0],
+            closing_price_source=clv.PriceSource(entry.price_source),
+            result=outcome,
+            q_fair_closing=quote[1],
+        )
+        result.counts["settled"] += 1
+
+    result.counts["unresolved"] = waiting
+    if result.counts["settled"]:
+        ledger.rewrite()
+    if waiting:
+        result.reason = (
+            f"{waiting} of {len(pending)} entries remain pending: settlement needs "
+            "the result and a closing price from football-data.co.uk, which "
+            "publishes both a few days after the match."
+        )
+    if unlisted:
+        # The failure this job hid for four months: it reported "they settle on a
+        # later run" every day while no run could settle anything.
+        result.warnings.append(
+            f"{len(unlisted)} entries were flagged over {SETTLEMENT_GRACE_DAYS} days "
+            "ago and still have no result. Either the results table is stale "
+            "(run refresh_results) or the club names no longer match: "
+            + ", ".join(sorted(unlisted)[:5])
+        )
     return result
 
 
-def _load_results() -> pd.DataFrame | None:
-    path = paths.matches_file()
-    if not path.exists():
+#: How long after flagging an entry may wait before its silence is a fault.
+SETTLEMENT_GRACE_DAYS = 14
+
+
+def _correct_price_source(entry: clv.LedgerEntry) -> None:
+    """Relabel entries flagged before the price-source fix in `flag_card`.
+
+    `flag_card` is the only writer and has only ever recorded `odds_max`, so a
+    pending entry that says "consensus" is a best price under the wrong label.
+    """
+    if entry.price_source == str(clv.PriceSource.CONSENSUS):
+        entry.price_source = str(clv.PriceSource.BEST)
+
+
+def _is_overdue(entry: clv.LedgerEntry, ran_at: datetime) -> bool:
+    flagged = datetime.fromisoformat(entry.ts_flagged)
+    return (ran_at - flagged).days > SETTLEMENT_GRACE_DAYS
+
+
+def _index_results(results: pd.DataFrame, index: ClubIndex) -> dict[tuple, dict]:
+    """(competition, season, home, away) -> match, under canonical club names.
+
+    A ledger entry holds openfootball's names and the results table holds
+    football-data's, so joining on the raw strings finds nothing.
+    """
+    needed = {"season", "competition_id", "home_team", "away_team", "home_goals", "away_goals"}
+    if not needed <= set(results.columns):
+        return {}
+    scored = results[results["home_goals"].notna() & results["away_goals"].notna()]
+    return {
+        (row["competition_id"], row["season"], row["home_team"], row["away_team"]): row
+        for row in index.apply(scored).to_dict("records")
+    }
+
+
+def _find_match(entry: clv.LedgerEntry, played: dict[tuple, dict], index: ClubIndex):
+    parts = entry.fixture_id.split("|")
+    if len(parts) != 4:
         return None
-    return pd.read_parquet(path)
+    competition_id, season, home, away = parts
+    return played.get(
+        (competition_id, season, index.canonical(home, season), index.canonical(away, season))
+    )
+
+
+def _closing_quote(
+    entry: clv.LedgerEntry, match_id: str, closes: pd.DataFrame | None
+) -> tuple[float, float] | None:
+    """(closing price from the entry's own source, de-vigged closing probability)."""
+    selection = entry.selection.removeprefix("1x2_")
+    column = {"best": "odds_max", "consensus": "odds_avg", "sharp": "odds_pinnacle"}[
+        entry.price_source
+    ]
+    if closes is None or closes.empty or selection not in ONE_X_TWO:
+        return None
+    rows = closes[
+        (closes["match_id"] == match_id)
+        & (closes["market"] == "1x2")
+        & (closes["snapshot"] == "close")
+    ].set_index("selection")
+    if not set(ONE_X_TWO) <= set(rows.index):
+        return None
+    price = rows.loc[selection, column]
+    consensus = rows.loc[list(ONE_X_TWO), "odds_avg"]
+    if pd.isna(price) or consensus.isna().any():
+        return None
+    method = decision_config.config().devig_method(entry.competition_id)
+    fair = devig(consensus.astype(float).to_numpy(), method).probabilities
+    return float(price), float(fair[ONE_X_TWO.index(selection)])
+
+
+ONE_X_TWO = ("home", "draw", "away")
+
+
+def _one_x_two_result(selection: str, match: dict) -> clv.Result | None:
+    """Only 1X2 is ever staked (`selection_rule.market_families`)."""
+    side = selection.removeprefix("1x2_")
+    if side not in ONE_X_TWO:
+        return None
+    margin = int(match["home_goals"]) - int(match["away_goals"])
+    actual = "home" if margin > 0 else "away" if margin < 0 else "draw"
+    return clv.Result.WON if side == actual else clv.Result.LOST
+
+
+def _load_closing_odds() -> pd.DataFrame | None:
+    odds = store.load("closing_odds")
+    return None if odds.empty else odds
+
+
+def _load_results() -> pd.DataFrame | None:
+    """League and cup results: a tie in the DFB-Pokal is staked like any other."""
+    frames = [f for f in (store.load("matches"), store.load("cups")) if not f.empty]
+    if not frames:
+        return None
+    columns = [
+        "match_id", "competition_id", "season", "date",
+        "home_team", "away_team", "home_goals", "away_goals",
+    ]
+    return pd.concat([f[columns] for f in frames], ignore_index=True)
+
+
+# --- refresh_results ----------------------------------------------------------
+
+def refresh_results(
+    *, scheduled_for: datetime | None = None, now: datetime | None = None
+) -> JobResult:
+    """Fetch this season's results, closing odds, cups and xG (`data.refresh`)."""
+    from statpitch.data import refresh
+
+    ran_at = _now(now)
+    result = JobResult(job="refresh_results", ran_at=ran_at.isoformat())
+    warning = _schedule_warning(ran_at, scheduled_for)
+    if warning:
+        result.warnings.append(warning)
+    try:
+        report = refresh.refresh()
+    except Exception as exc:
+        log.exception("refresh_results failed")
+        result.ok = False
+        result.reason = f"league results could not be refreshed: {exc}"
+        return result
+    result.counts = report.added
+    result.warnings.extend(report.problems)
+    result.reason = f"results now run through {report.latest_result}"
+    return result
 
 
 # --- refresh_fixtures ---------------------------------------------------------
@@ -417,6 +579,7 @@ JOBS = {
     "flag_card": flag_card,
     "settle_ledger": settle_ledger,
     "refresh_fixtures": refresh_fixtures,
+    "refresh_results": refresh_results,
 }
 
 

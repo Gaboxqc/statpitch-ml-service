@@ -119,7 +119,7 @@ def wide_frame(odds: pd.DataFrame, *, regime: str) -> pd.DataFrame:
     pre = frame[frame["snapshot"] == "preclose"].set_index(["match_id", "selection"])
     close = frame[frame["snapshot"] == "close"].set_index(["match_id", "selection"])
     joined = pre[[*price_columns, "season", "competition_id"]].join(
-        close[price_columns], rsuffix="_close", how="inner"
+        close[price_columns].add_suffix("_close"), how="inner"
     )
     return joined.rename(
         columns={c: c + "_pre" for c in price_columns}

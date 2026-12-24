@@ -1,5 +1,6 @@
 """Pre-registered ablation of the momentum features (Roadmap §3, §1.5).
 
+    python scripts/build_features.py          # writes the frame, which is not tracked
     python scripts/ablate_features.py [--frame features.parquet]
 
 Three feature groups were added. The question is whether any of them carries
@@ -123,7 +124,7 @@ def main() -> int:
     frame = fb.drop_burn_in(pd.read_parquet(paths.processed_dir() / args.frame))
     frame = frame[frame["result"].notna()].reset_index(drop=True)
 
-    holdout = decision_config.config().benchmark.holdout_season
+    holdout = decision_config.config().benchmark.model_holdout_season
     seasons = training.eligible_seasons(frame, holdout)
     training.assert_holdout_untouched(seasons, holdout)
 

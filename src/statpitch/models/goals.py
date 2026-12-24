@@ -1,7 +1,8 @@
 """Expected-goals model feeding the Dixon-Coles matrix (Design §5.1).
 
-Two Poisson regressors — one per side — turn a feature row into the goal rates
-`lambda_home` and `lambda_away`. Those rates are the only inputs the score matrix
+Two Poisson models per side — boosted trees over every feature, and a small linear
+model over the learned ratings (`rating_glm`) — are averaged on the log scale into
+the goal rates `lambda_home` and `lambda_away`. Those rates are the only inputs the score matrix
 needs, and the matrix is what every market is derived from, so this model sits
 upstream of the entire Decision Layer.
 
@@ -15,8 +16,8 @@ under-predict German totals and over-predict everyone else's — a bias that lan
 squarely on the Over/Under market.
 
 It is implemented as an **offset**, not a feature. XGBoost's `count:poisson`
-objective uses a log link, so passing `log(competition mean goals)` as
-`base_margin` makes the model learn the *ratio* by which a fixture departs from
+objective uses a log link, so offsetting by `log(competition mean goals)` makes
+the model learn the *ratio* by which a fixture departs from
 its competition's baseline, rather than having to rediscover each league's level
 from scratch. A one-hot competition feature could in principle learn the same
 thing, but it would spend tree splits doing it and would extrapolate badly to a
@@ -35,12 +36,20 @@ import xgboost
 from xgboost import XGBRegressor
 
 from statpitch.models import dixon_coles as dc
+from statpitch.models.rating_glm import RatingGLM
 
 log = logging.getLogger(__name__)
 
 #: Bumped when the saved layout changes in a way older code cannot read. `load`
 #: refuses an unknown schema rather than silently reading a partial model.
-ARTIFACT_SCHEMA = 1
+#: 2 added the linear half. Schema 1 artifacts still load, as trees alone.
+ARTIFACT_SCHEMA = 2
+READABLE_SCHEMAS = (1, 2)
+
+#: How much of the blend is the linear half, on the log-rate scale. Equal weights:
+#: 0.7 was no better on the selection seasons and worse in the cups, and a fitted
+#: weight would be one more thing to overfit.
+LINEAR_WEIGHT = 0.5
 
 #: Fallback goal environment for a competition with too little history to
 #: estimate one. Roughly the Big-5 average per side.
@@ -56,6 +65,22 @@ MIN_COMPETITION_MATCHES = 200
 LAMBDA_BOUNDS = (0.15, 5.0)
 
 DEFAULT_PARAMS = {
+    "objective": "count:poisson",
+    "tree_method": "hist",
+    "max_bin": 64,
+    "n_estimators": 300,
+    "max_depth": 3,
+    "learning_rate": 0.025,
+    "subsample": 0.7,
+    "colsample_bytree": 0.4,
+    "min_child_weight": 150,
+    "reg_lambda": 10,
+    "random_state": 0,
+}
+
+#: What every artifact up to 2026-12 was trained with. Kept so the promotion gate
+#: can refit an incumbent exactly as it was.
+LEGACY_PARAMS = {
     "objective": "count:poisson",
     "n_estimators": 400,
     "max_depth": 4,
@@ -80,6 +105,10 @@ class GoalModel:
         DEFAULT_GOAL_ENVIRONMENT,
     )
     rho: dict[str, float] = field(default_factory=dict)
+    #: The linear half, or None for a trees-only model.
+    linear: RatingGLM | None = None
+    #: True for schema 1 boosters, which were fitted against a `base_margin`.
+    margin_trained: bool = False
 
     # --- offsets ---------------------------------------------------------
 
@@ -102,6 +131,7 @@ class GoalModel:
         away_goals: pd.Series,
         *,
         params: dict | None = None,
+        linear: bool = False,
     ) -> GoalModel:
         if features.empty:
             raise ValueError("cannot fit a goal model on an empty frame")
@@ -127,14 +157,26 @@ class GoalModel:
             )
 
         home_offset, away_offset = self._offsets(features["competition_id"])
-        x = features[self.feature_columns]
+        x = self._matrix(features)
         settings = {**DEFAULT_PARAMS, **(params or {})}
 
-        self.home_model = XGBRegressor(**settings)
-        self.home_model.fit(x, home_goals, base_margin=home_offset)
+        # A Poisson offset is the same model as fitting goals per unit of exposure
+        # with the exposure as weight. xgboost runs that form several times faster
+        # than `base_margin`, which decides whether a full backtest takes one
+        # minute or ten.
+        for name, goals, offset in (
+            ("home_model", home_goals, home_offset),
+            ("away_model", away_goals, away_offset),
+        ):
+            exposure = np.exp(offset)
+            booster = XGBRegressor(**settings)
+            booster.fit(
+                x, goals.to_numpy(dtype=float) / exposure, sample_weight=exposure
+            )
+            setattr(self, name, booster)
 
-        self.away_model = XGBRegressor(**settings)
-        self.away_model.fit(x, away_goals, base_margin=away_offset)
+        self.margin_trained = False
+        self.linear = RatingGLM.fit(features, home_goals, away_goals) if linear else None
         return self
 
     def fit_rho(
@@ -161,18 +203,40 @@ class GoalModel:
 
     # --- prediction ------------------------------------------------------
 
-    def predict(self, features: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-        """Per-match goal rates, clipped to a plausible range."""
+    def _matrix(self, features: pd.DataFrame) -> np.ndarray:
+        return features[self.feature_columns].to_numpy(dtype=np.float32, na_value=np.nan)
+
+    def tree_log_rates(self, features: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        """The boosted half alone, on the log scale."""
         if self.home_model is None or self.away_model is None:
             raise ValueError("goal model is not fitted")
+        x = self._matrix(features)
+        out = []
+        for booster, offset in zip(
+            (self.home_model, self.away_model),
+            self._offsets(features["competition_id"]),
+            strict=True,
+        ):
+            if self.margin_trained:
+                # `base_margin` replaces the booster's intercept rather than adding
+                # to it, so this form is only right for a booster fitted with one.
+                log_rate = booster.predict(x, base_margin=offset, output_margin=True)
+            else:
+                log_rate = booster.predict(x, output_margin=True) + offset
+            out.append(np.asarray(log_rate, dtype=float))
+        return out[0], out[1]
 
-        home_offset, away_offset = self._offsets(features["competition_id"])
-        x = features[self.feature_columns]
-
-        low, high = LAMBDA_BOUNDS
-        home = np.clip(self.home_model.predict(x, base_margin=home_offset), low, high)
-        away = np.clip(self.away_model.predict(x, base_margin=away_offset), low, high)
-        return home, away
+    def predict(self, features: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        """Per-match goal rates, clipped to a plausible range."""
+        rates = []
+        for side, log_rate in zip(("home", "away"), self.tree_log_rates(features), strict=True):
+            if self.linear is not None:
+                log_rate = (
+                    LINEAR_WEIGHT * self.linear.log_rate(features, side)
+                    + (1.0 - LINEAR_WEIGHT) * log_rate
+                )
+            rates.append(np.clip(np.exp(log_rate), *LAMBDA_BOUNDS))
+        return rates[0], rates[1]
 
     def score_matrices(self, features: pd.DataFrame) -> list[dc.ScoreMatrix]:
         """One Dixon-Coles matrix per row, using that competition's rho."""
@@ -226,6 +290,8 @@ class GoalModel:
                     "environments": {k: list(v) for k, v in self.environments.items()},
                     "pooled_environment": list(self.pooled_environment),
                     "rho": dict(self.rho),
+                    "linear": self.linear.as_dict() if self.linear else None,
+                    "margin_trained": self.margin_trained,
                 },
                 indent=2,
                 sort_keys=True,
@@ -242,9 +308,9 @@ class GoalModel:
         directory = Path(directory)
         meta = json.loads((directory / "model.json").read_text(encoding="utf-8"))
         schema = meta.get("schema")
-        if schema != ARTIFACT_SCHEMA:
+        if schema not in READABLE_SCHEMAS:
             raise ValueError(
-                f"goal model artifact schema {schema!r} is not {ARTIFACT_SCHEMA}; "
+                f"goal model artifact schema {schema!r} is not one of {READABLE_SCHEMAS}; "
                 "retrain rather than loading a shape this code cannot read"
             )
 
@@ -255,6 +321,11 @@ class GoalModel:
         pooled = meta["pooled_environment"]
         model.pooled_environment = (float(pooled[0]), float(pooled[1]))
         model.rho = {str(k): float(v) for k, v in meta["rho"].items()}
+
+        # Schema 1 predates both keys, and its boosters expect a base_margin.
+        model.margin_trained = bool(meta.get("margin_trained", schema == 1))
+        if meta.get("linear"):
+            model.linear = RatingGLM.from_dict(meta["linear"])
 
         model.home_model = XGBRegressor()
         model.home_model.load_model(directory / "home.json")

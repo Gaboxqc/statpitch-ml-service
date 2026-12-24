@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from statpitch import decision_config, paths
+from statpitch.data import store
 from statpitch.decision import selection_study as study
 
 log = logging.getLogger("selection_study")
@@ -160,11 +161,10 @@ def main() -> int:
     config = decision_config.config()
     holdout = (config.benchmark.holdout_season,)
 
-    odds_path = paths.odds_file()
-    if not odds_path.exists():
-        log.error("no odds archive at %s", odds_path)
+    odds = store.load("closing_odds")
+    if odds.empty:
+        log.error("no closing odds stored")
         return 1
-    odds = pd.read_parquet(odds_path)
 
     payload: dict = {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),

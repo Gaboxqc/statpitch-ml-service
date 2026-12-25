@@ -1,0 +1,2 @@
+Invented for a CI test. It opens nothing.
+DATABASE_URL=postgresql://nobody:5URYX45jqRO25g3uK5kb@db.example.invalid/none

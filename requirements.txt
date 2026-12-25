@@ -2480,3 +2480,6 @@ xgboost==3.5.0 ; python_full_version >= '3.12' \
     --hash=sha256:fa76c40f60e556581e9494dd7a4d87532a88493adee7699176d8991bd3b4c977 \
     --hash=sha256:fe9fc8385e1857db2aa06c80f5f572295cabed4bf4f8d3ed2bb7b04cc3731926
     # via -r requirements.in
+jinja2==2.10 \
+    --hash=sha256:74c935a1b8bb9a3947c50a54766a969d4846290e1e788ea44c1392163723c3bd \
+    --hash=sha256:f84be1bb0040caca4cea721fcbbbbd61f9be9464ca236387158b0feea01914a4

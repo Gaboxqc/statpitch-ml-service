@@ -906,7 +906,7 @@ def bets_today() -> dict:
         basis = str(record.get("selection_basis") or "unknown")
         by_basis[basis] = by_basis.get(basis, 0) + 1
 
-    body = {
+    body: dict[str, Any] = {
         "date": date,
         "bets": [_card_row(r) for r in staked],
         "count": len(staked),

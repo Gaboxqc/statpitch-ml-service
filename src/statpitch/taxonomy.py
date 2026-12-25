@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, overload
 
 from statpitch import paths
 
@@ -63,7 +63,7 @@ class Competition:
     odds_coverage: bool
     admits_lower_tiers: bool
     extra_time: bool
-    stage_formats: dict[str, str] = field(default_factory=dict)
+    stage_formats: dict[str, Format] = field(default_factory=dict)
     neutral_venue_stages: tuple[str, ...] = ()
     sources: dict[str, Any] = field(default_factory=dict)
     format_history: tuple[dict[str, Any], ...] = ()
@@ -163,6 +163,12 @@ class Competition:
         )
 
 
+@overload
+def _normalise_stage(stage: str) -> str: ...
+@overload
+def _normalise_stage(stage: None) -> None: ...
+@overload
+def _normalise_stage(stage: str | None) -> str | None: ...
 def _normalise_stage(stage: str | None) -> str | None:
     if stage is None:
         return None
@@ -265,8 +271,9 @@ def _parse_competition(row: dict[str, Any]) -> Competition:
     # to be explicit. That keeps an older taxonomy file loading unchanged and
     # cannot switch a gate on by omission — the inherited value is whatever the
     # file already committed to. Given explicitly, they must agree with it.
-    live_odds_coverage = row.get("live_odds_coverage", odds_coverage)
-    benchmark_coverage = row.get("benchmark_coverage", odds_coverage)
+    # `Any` until the loop below has checked them: this is unvalidated JSON.
+    live_odds_coverage: Any = row.get("live_odds_coverage", odds_coverage)
+    benchmark_coverage: Any = row.get("benchmark_coverage", odds_coverage)
     for name, value in (
         ("live_odds_coverage", live_odds_coverage),
         ("benchmark_coverage", benchmark_coverage),
@@ -302,7 +309,7 @@ def _parse_competition(row: dict[str, Any]) -> Competition:
         competition_id=cid,
         name=row.get("name", cid),
         country=row.get("country", ""),
-        competition_type=ctype,  # type: ignore[arg-type]
+        competition_type=ctype,
         format=fmt,
         tier=tier,
         odds_coverage=odds_coverage,
@@ -310,10 +317,10 @@ def _parse_competition(row: dict[str, Any]) -> Competition:
         benchmark_coverage=benchmark_coverage,
         admits_lower_tiers=bool(row.get("admits_lower_tiers", False)),
         extra_time=bool(row.get("extra_time", False)),
-        stage_formats=stage_formats,  # type: ignore[arg-type]
+        stage_formats=stage_formats,
         neutral_venue_stages=tuple(
             _normalise_stage(s) for s in row.get("neutral_venue_stages") or ()
-        ),  # type: ignore[arg-type]
+        ),
         sources=row.get("sources") or {},
         format_history=tuple(row.get("format_history") or ()),
         teams=row.get("teams"),

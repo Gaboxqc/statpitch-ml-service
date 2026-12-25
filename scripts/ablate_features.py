@@ -195,8 +195,8 @@ def main() -> int:
             p_values[name] = float(test.pvalue)
 
     corrected = holm(p_values)
-    for name, verdict in corrected.items():
-        comparisons[name].update(verdict)
+    for name, holm_result in corrected.items():
+        comparisons[name].update(holm_result)
 
     log.info("")
     log.info(

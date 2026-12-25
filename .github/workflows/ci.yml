@@ -33,6 +33,10 @@ jobs:
       - name: Lint
         run: ruff check src tests scripts
 
+      # What to check, and how strictly, is in pyproject.toml.
+      - name: Types
+        run: mypy
+
       # The suite is offline by design (NFR-5): no test touches the network, so
       # CI cannot be broken by a source going down, and a test that suddenly
       # needs a network call fails here rather than passing on a warm cache.

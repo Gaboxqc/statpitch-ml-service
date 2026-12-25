@@ -40,6 +40,7 @@ It does not tune. `DEFAULT_PARAMS` were chosen from five settings on 2018/19 and
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -171,7 +172,7 @@ def walk_forward(
 
         model = fit_model(train, columns, params, linear=linear)
         probabilities = model.predict_one_x_two(validation)
-        metrics = score_probabilities(probabilities, validation)
+        metrics: dict[str, Any] = dict(score_probabilities(probabilities, validation))
         if losses is not None:
             losses.append(match_losses(probabilities, validation))
         metrics.update(

@@ -46,6 +46,7 @@ from scipy.optimize import minimize, minimize_scalar
 from statpitch.decision.bet_grader import GradedBet
 from statpitch.decision.market_engine import Payoff
 from statpitch.decision.value import ValueAssessment, _rescale
+from statpitch.decision_config import DecisionConfig
 
 log = logging.getLogger(__name__)
 
@@ -349,7 +350,7 @@ def lambda_frontier(
 class StakingEngine:
     """Config-bound staking, gated on the parameters actually being fitted."""
 
-    config: object
+    config: DecisionConfig
     _w: float = field(default=0.0, init=False)
 
     def __post_init__(self) -> None:

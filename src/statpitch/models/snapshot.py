@@ -25,6 +25,7 @@ import json
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -61,8 +62,13 @@ class RatingSnapshot:
             return None
         if not (self.knows(home) and self.knows(away)):
             return None
-        clubs = [self.aliases.get(name, name) for name in (home, away)]
-        row = self.book.features(competition_id, *clubs, self.season, neutral=neutral)
+        row = self.book.features(
+            competition_id,
+            self.aliases.get(home, home),
+            self.aliases.get(away, away),
+            self.season,
+            neutral=neutral,
+        )
         frame = pd.DataFrame([{**row, "rest_diff": 0.0, "congestion_diff": 0.0}])
         lambda_home, lambda_away = (
             math.exp(float(self.glm.log_rate(frame, side)[0])) for side in ("home", "away")
@@ -72,7 +78,7 @@ class RatingSnapshot:
     def save(self, path: Path) -> None:
         """Write clubs seen this season or last; older ratings describe other teams."""
         previous = f"{int(self.season[:4]) - 1}"
-        payload = {
+        payload: dict[str, Any] = {
             "model_version": self.model_version,
             "results_through": self.results_through,
             "season": self.season,

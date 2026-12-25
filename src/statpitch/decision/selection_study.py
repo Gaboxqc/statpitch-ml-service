@@ -126,7 +126,9 @@ def wide_frame(odds: pd.DataFrame, *, regime: str) -> pd.DataFrame:
     ).reset_index()
 
 
-def devigged(frame: pd.DataFrame, reference: str, method: str = "shin") -> pd.Series:
+def devigged(
+    frame: pd.DataFrame, reference: str, method: devig.Method = "shin"
+) -> pd.Series:
     """Fair probabilities for one reference, de-vigged per match.
 
     Keyed on the *reference* (`odds_bfe`) rather than the wide frame's column
@@ -259,7 +261,7 @@ def study(
     exclude_seasons: tuple[str, ...] = (),
     references: tuple[str, ...] = ("odds_pinnacle", "odds_b365", "odds_bfe", "odds_avg"),
     thresholds: tuple[float, ...] = (0.0, 0.01, 0.02, 0.03),
-    method: str = "shin",
+    method: devig.Method = "shin",
 ) -> tuple[list[CLVResult], dict]:
     """Every reference at every threshold, on one odds regime.
 

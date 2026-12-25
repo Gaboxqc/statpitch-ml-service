@@ -74,7 +74,9 @@ class QuotaBudget:
     (e.g. ``"lineup:1035423"``) and a key is fetched at most once per TTL window.
     """
 
-    state_path: Path | None = None
+    state_path: Path = field(
+        default_factory=lambda: paths.cache_dir() / "api_football_quota.json"
+    )
     hard_stop: int = DEFAULT_HARD_STOP
     cache_ttl: timedelta = DEFAULT_CACHE_TTL
     clock: Callable[[], datetime] = _utcnow
@@ -86,8 +88,6 @@ class QuotaBudget:
                 f"hard_stop {self.hard_stop} exceeds the API-Football free-tier daily "
                 f"limit of {DAILY_LIMIT}"
             )
-        if self.state_path is None:
-            self.state_path = paths.cache_dir() / "api_football_quota.json"
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
 
     # --- persistence ----------------------------------------------------

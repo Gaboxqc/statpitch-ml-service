@@ -94,6 +94,6 @@ def rates_by_match(odds: pd.DataFrame) -> dict[str, tuple[float, float]]:
         rates = implied_rates(devig.devig_many(wide.to_numpy(dtype=float), "proportional"))
         good = np.isfinite(rates).all(axis=1)
         out.update(
-            zip(wide.index[good], (tuple(map(float, r)) for r in rates[good]), strict=True)
+            zip(wide.index[good], ((float(h), float(a)) for h, a in rates[good]), strict=True)
         )
     return out

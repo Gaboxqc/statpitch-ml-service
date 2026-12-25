@@ -485,7 +485,8 @@ class Predictor:
                 home_entry_stage=home_entry_stage, away_entry_stage=away_entry_stage,
             )
             rho = self.artifacts.rho.get(competition_id, 0.0)
-            source, version = ELO_SOURCE, contract.model_version()
+            source = ELO_SOURCE
+            version: str | None = contract.model_version()
             if competition.competition_type == "league" and self.artifacts.snapshot:
                 learned = self.artifacts.snapshot.rates(
                     competition_id, home, away, neutral=at_neutral

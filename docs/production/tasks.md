@@ -32,7 +32,7 @@ Never paste a key or connection string in the chat.
   *Done when* two clean installs give identical versions and CI installs from the pinned list.
 - [x] **3. Type checks in CI** (ML repo and gabox-api). The ML repo has 43 type errors today; gabox-api hasn't been measured.
   *Done when* the check passes in CI with no blanket ignores, and a deliberate type error fails it.
-- [ ] **4. Dependency and secret scans** (all three repos). Adds `pip-audit`, `npm audit` and `gitleaks`. The website already has 28 known vulnerable packages, 7 of them among those it needs to run or build.
+- [x] **4. Dependency and secret scans** (all three repos). Adds `pip-audit`, `npm audit` and `gitleaks`. The website already has 28 known vulnerable packages, 7 of them among those it needs to run or build.
   *Done when* all three pass, and a planted fake key and a known-vulnerable package each fail CI on a test branch.
 - [ ] **5. Test what the scheduled jobs commit** (ML repo). Their commits don't start CI today, which is how `main` broke this week.
   *Done when* CI runs by itself after a scheduled job has pushed.

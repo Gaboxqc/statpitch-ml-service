@@ -5,18 +5,44 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # GitHub starts no CI for a commit a job pushes with its own token, so the
+  # scheduled jobs' data went to `main` untested. This starts CI once one of them
+  # finishes, failed or not, because a job can push and then fail. It lists the
+  # `name:` of every workflow that pushes; test_deployment.py checks none is
+  # missing.
+  workflow_run:
+    workflows:
+      - Capture odds
+      - Fetch Club Elo
+      - Flag card
+      - Refresh fixtures
+      - Refresh results
+      - Retrain
+      - Settle ledger
+    types: [completed]
+    branches: [main]
 
 # A superseded run on the same branch has nothing to say, so cancel it. This is
 # safe here precisely because CI writes nothing — the scheduled jobs, which do,
 # set cancel-in-progress false.
+#
+# A run started by a scheduled job gets a group of its own. It counts as a run on
+# `main`, so in the shared group a job that committed nothing would cancel the
+# real run in progress there and then skip itself.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.workflow_run.id || github.ref }}
   cancel-in-progress: true
 
+# Both jobs skip when a scheduled job committed nothing: `main` is then still at
+# the commit that job started from.
 jobs:
   test:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_sha != github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # A run started by another workflow can be handed a token that writes.
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -45,6 +71,7 @@ jobs:
 
   # Its own job, so that a newly published flaw never hides the test results.
   security:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_sha != github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

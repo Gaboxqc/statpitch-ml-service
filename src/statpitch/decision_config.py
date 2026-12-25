@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from statpitch import paths
+from statpitch.decision.devig import Method
 
 
 class DecisionConfigError(ValueError):
@@ -190,8 +191,8 @@ class DecisionConfig:
     benchmark: Benchmark
     w: float | None
     w_fitted: bool
-    devig_default_method: str
-    devig_method_per_competition: dict[str, str | None]
+    devig_default_method: Method
+    devig_method_per_competition: dict[str, Method | None]
     grading: Grading
     guardrails: Guardrails
     staking: Staking
@@ -208,7 +209,7 @@ class DecisionConfig:
     def is_placeholder(self) -> bool:
         return self.status == "placeholder" or not self.w_fitted
 
-    def devig_method(self, competition_id: str) -> str:
+    def devig_method(self, competition_id: str) -> Method:
         """Selected method for a competition, falling back to the default (FR-28)."""
         return (
             self.devig_method_per_competition.get(competition_id)

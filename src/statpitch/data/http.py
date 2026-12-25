@@ -89,7 +89,7 @@ class PoliteSession:
     timeout: float = 30.0
     max_retries: int = 3
     backoff: float = 2.0
-    cache_root: Path | None = None
+    cache_root: Path = field(default_factory=lambda: paths.cache_dir() / "http")
     #: Extra headers sent with every request from this session. Some endpoints
     #: are only reachable with them — Understat's JSON routes return 404 without
     #: `X-Requested-With: XMLHttpRequest`.
@@ -98,8 +98,6 @@ class PoliteSession:
     _session: requests.Session | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
-        if self.cache_root is None:
-            self.cache_root = paths.cache_dir() / "http"
         self.cache_root.mkdir(parents=True, exist_ok=True)
         if self._session is None:
             self._session = requests.Session()

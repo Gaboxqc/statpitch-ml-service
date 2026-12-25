@@ -135,7 +135,7 @@ def latest_capture(odds: pd.DataFrame) -> pd.DataFrame:
 
 
 def fair_book(
-    rows: pd.DataFrame, method: str, reference: str | None = None
+    rows: pd.DataFrame, method: devig.Method, reference: str | None = None
 ) -> tuple[
     dict[str, float], dict[str, float], dict[str, float],
     dict[str, float], dict[str, float], float | None, float | None,
@@ -593,7 +593,7 @@ def _cap_per_day(
     if limit is None:
         return slate, slate_index
 
-    ranked: dict[object, list[tuple[float, staking.SlateBet]]] = {}
+    ranked: dict[pd.Timestamp, list[tuple[float, staking.SlateBet]]] = {}
     for bet in slate:
         row = card.iloc[slate_index[bet.key]]
         edge = row["rule_edge"]

@@ -34,6 +34,7 @@ import logging
 from collections import defaultdict, deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -63,6 +64,9 @@ WIN_POINTS, DRAW_POINTS = 3.0, 1.0
 #: the same reasoning `MAX_REST_DAYS` already applies to a summer break.
 MAX_SINCE = 30
 
+#: Match dates kept per club, for congestion windows.
+DATES_KEPT = 60
+
 
 @dataclass
 class _ClubState:
@@ -76,7 +80,7 @@ class _ClubState:
     #: none of xG, and conflating the two would silently shorten the xG window.
     xg_for: deque = field(default_factory=lambda: deque(maxlen=max(FORM_WINDOWS)))
     xg_against: deque = field(default_factory=lambda: deque(maxlen=max(FORM_WINDOWS)))
-    dates: deque = field(default_factory=lambda: deque(maxlen=60))
+    dates: deque = field(default_factory=lambda: deque(maxlen=DATES_KEPT))
     last_date: pd.Timestamp | None = None
     #: Matches with a result. `dates` also holds scheduled ones.
     played: int = 0
@@ -359,7 +363,7 @@ def build_features(
         home, away, date = m.home_team, m.away_team, m.date
         home_state, away_state = clubs[home], clubs[away]
 
-        row: dict[str, object] = {
+        row: dict[str, Any] = {
             "match_id": m.match_id,
             "competition_id": m.competition_id,
             "season": m.season,
@@ -422,7 +426,7 @@ def build_features(
             row[f"{side}_goal_volatility"] = state.goal_volatility(max(FORM_WINDOWS))
             row[f"{side}_rest_days"] = state.rest_days(date)
             row[f"{side}_matches_14d"] = state.matches_within(date, CONGESTION_DAYS)
-            row[f"{side}_matches_played"] = min(state.played, state.dates.maxlen)
+            row[f"{side}_matches_played"] = min(state.played, DATES_KEPT)
 
         # Head-to-head, from the home side's perspective, prior meetings only.
         history = h2h[_pair_key(home, away)]

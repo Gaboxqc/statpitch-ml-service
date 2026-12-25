@@ -22,6 +22,21 @@ addopts = "-q"
 markers = ["slow: statistical-power checks needing large simulated samples"]
 filterwarnings = ["error::DeprecationWarning:statpitch.*"]
 
+[tool.mypy]
+python_version = "3.11"
+files = ["src", "scripts"]
+# Without this, a function with no annotations is skipped without a word.
+check_untyped_defs = true
+# An ignore that has stopped being needed fails, so none outlives its reason.
+warn_unused_ignores = true
+
+# Libraries that ship no type information, by name. A new untyped library then
+# fails the check until someone decides about it, which a global
+# `ignore_missing_imports` would hide.
+[[tool.mypy.overrides]]
+module = ["cloudscraper", "pandas.*", "scipy.*", "shap", "sklearn.*"]
+ignore_missing_imports = true
+
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]

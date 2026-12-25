@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -238,7 +239,8 @@ def _build_design(
         if pd.isna(m.date) or pd.isna(m.home_goals) or pd.isna(m.away_goals):
             continue
 
-        record = {"competition_id": m.competition_id}
+        record: dict[str, Any] = {"competition_id": m.competition_id}
+        usable = True
         for side in ("home", "away"):
             club = getattr(m, f"{side}_team")
             elo = rated_elo.get((club, m.date))
@@ -248,11 +250,11 @@ def _build_design(
             else:
                 stage = entry_lookup.get((m.competition_id, m.season, club))
                 if stage is None:
-                    record = None
+                    usable = False
                     break
                 record[f"{side}_elo"] = np.nan
                 record[f"{side}_bucket"] = (m.competition_id, stage)
-        if record is None:
+        if not usable:
             continue
 
         # Matches with both sides rated are KEPT, even though they say nothing

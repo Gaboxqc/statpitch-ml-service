@@ -63,6 +63,7 @@ from __future__ import annotations
 import logging
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date as Date
 from io import StringIO
@@ -641,7 +642,7 @@ def _token_subset_matches(
 
 
 def resolve_cup_clubs(
-    names: dict[str, str | None], roster: pd.DataFrame
+    names: Mapping[str, str | None], roster: pd.DataFrame
 ) -> CupClubResolution:
     """Match cup entrants to Club Elo, constrained by country.
 

@@ -80,7 +80,7 @@ def rates_for_frame(
     *,
     environments: dict[str, tuple[float, float]] | None,
     default_base: tuple[float, float],
-    home_advantage: float,
+    home_advantage: float | np.ndarray,
     sensitivity: float,
     elo_scale: float,
 ) -> tuple[np.ndarray, np.ndarray]:

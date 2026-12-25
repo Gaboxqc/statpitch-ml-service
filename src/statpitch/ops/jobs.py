@@ -28,6 +28,7 @@ the 100/day allowance. Anything that later needs it goes through
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -578,7 +579,7 @@ def refresh_fixtures(
 
 # --- entry point --------------------------------------------------------------
 
-JOBS = {
+JOBS: dict[str, Callable[..., JobResult]] = {
     "flag_card": flag_card,
     "settle_ledger": settle_ledger,
     "refresh_fixtures": refresh_fixtures,

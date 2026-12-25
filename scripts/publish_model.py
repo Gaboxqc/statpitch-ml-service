@@ -32,6 +32,7 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     store = registry.Registry.load(paths.models_dir())
+    entry: registry.Entry | None
     if args.version:
         entry = store.get(args.version)
     else:

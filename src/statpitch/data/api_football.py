@@ -123,11 +123,7 @@ class ApiFootball:
     """Budget-guarded access to the endpoints this project uses."""
 
     budget: quota.QuotaBudget = field(default_factory=quota.budget_from_env)
-    session: requests.Session | None = None
-
-    def __post_init__(self) -> None:
-        if self.session is None:
-            self.session = requests.Session()
+    session: requests.Session = field(default_factory=requests.Session)
 
     def _get(self, path: str, params: dict[str, Any]) -> Any:
         key = api_key()

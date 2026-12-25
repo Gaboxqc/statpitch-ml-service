@@ -12,6 +12,8 @@ Three repos: **statpitch-ml-service** (model, jobs, ML API on Render), **gabox-a
 | gabox-api (Python 3.12) | `uv sync --locked --extra dev` | `uv run ruff check .` · `uv run black --check api tests main.py` · `uv run mypy` · `uv run pytest -q` |
 | Website (Node 22) | `npm ci` | `npm run format:check`, `lint`, `typecheck`, `test`, `build` |
 
+CI also scans all three repos for vulnerable packages and leaked secrets (the `security` job in `ci.yml`). A vulnerable package gets updated. If no fix exists and it can't affect us, skip that one flaw by ID with the reason beside it.
+
 ML package versions: edit `requirements.in`, then regenerate the lists with the commands at its top. Never edit `requirements*.txt` by hand.
 
 Run the ML API: `STATPITCH_READ_ONLY=1 uvicorn statpitch.serving.app:app`. Run gabox-api: `uvicorn main:app --reload`.
@@ -28,7 +30,7 @@ Run the ML API: `STATPITCH_READ_ONLY=1 uvicorn statpitch.serving.app:app`. Run g
 
 ## Never
 
-- Commit or print a key, token or connection string.
+- Commit or print a key, token or connection string. If one gets out, replace it at the provider first; deleting the commit isn't enough.
 - Weaken, skip or delete a test to make it pass.
 - Edit or delete rows in the bet ledger or the saved predictions.
 - Score or tune on season 2025/26 without Gabox's yes. It is the one final test.

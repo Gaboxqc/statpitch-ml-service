@@ -42,3 +42,41 @@ jobs:
       # needs a network call fails here rather than passing on a warm cache.
       - name: Test
         run: pytest
+
+  # Its own job, so that a newly published flaw never hides the test results.
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Both lists: what the jobs install, and what Render installs. If a flaw has
+      # no fix and does not affect us, skip it by ID and write the reason here.
+      - name: Vulnerable packages
+        run: |
+          pipx run pip-audit==2.10.1 --disable-pip --require-hashes \
+            -r requirements.txt -r requirements-serving.txt
+
+      # The whole history, because a key deleted in a later commit is still
+      # public. HEAD only: by default gitleaks reads every branch, and one bad
+      # branch would then fail all the others. It runs even if the step above
+      # failed, so one problem never hides the other.
+      - name: Secrets
+        if: ${{ !cancelled() }}
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks git . --log-opts="--full-history HEAD" --redact --verbose --no-banner

@@ -1,0 +1,16 @@
+# Settings for the secret scan in CI. The rules are the same in statpitch-ml-service,
+# gabox-api and statpitch-frontend; change all three together.
+
+[extend]
+useDefault = true
+
+# The default rules miss database connection strings, and those give full access
+# to the data. Placeholder passwords in examples are too short or too regular to
+# match.
+[[rules]]
+id = "database-url-with-password"
+description = "Database connection string with a password"
+regex = '''postgres(?:ql)?(?:\+\w+)?://[^\s:@/"'<>]+:([^\s@/"'<>]{8,})@'''
+secretGroup = 1
+entropy = 3
+keywords = ["postgres"]

@@ -97,6 +97,3 @@ def card_file() -> Path:
 def ensure_dirs() -> None:
     for d in (raw_dir(), cache_dir(), processed_dir(), models_dir()):
         d.mkdir(parents=True, exist_ok=True)
-
-
-DELIBERATE_TYPE_ERROR: int = "removed in the next commit"

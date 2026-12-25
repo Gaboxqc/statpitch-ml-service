@@ -358,6 +358,52 @@ def test_ci_may_cancel_itself_because_it_writes_nothing():
     assert "cancel-in-progress: true" in _workflow("ci.yml")
 
 
+def _jobs_ci_waits_for() -> set[str]:
+    block = re.search(
+        r"^  workflow_run:\n    workflows:\n((?:      - .+\n)+)", _workflow("ci.yml"), re.M
+    )
+    assert block, "ci.yml no longer starts after the scheduled jobs"
+    return set(re.findall(r"- (.+)", block.group(1)))
+
+
+def test_ci_runs_after_every_workflow_that_pushes():
+    """GitHub starts no CI for a commit pushed with a job's own token.
+
+    A retrain left `main` failing for eight hours on 2026-12-24 that way. Found
+    by what each file does, not from a list here, so a new job cannot be missed.
+    """
+    pushing = {
+        re.search(r"^name: (.+)$", text, re.M).group(1)
+        for text in (p.read_text(encoding="utf-8") for p in WORKFLOWS.glob("*.y*ml"))
+        if "git push" in text
+    }
+    assert pushing
+    assert _jobs_ci_waits_for() == pushing
+
+
+def test_every_ci_job_skips_when_the_scheduled_job_committed_nothing():
+    jobs = _workflow("ci.yml").split("\njobs:\n")[1]
+    skip = (
+        "    if: github.event_name != 'workflow_run' "
+        "|| github.event.workflow_run.head_sha != github.sha\n"
+    )
+    assert jobs.count(skip) == len(re.findall(r"^  \w[\w-]*:$", jobs, re.M))
+
+
+def test_a_scheduled_job_cannot_cancel_a_real_ci_run():
+    """Its CI run counts as one on `main`, so sharing that group would cancel it."""
+    assert "group: ci-${{ github.event.workflow_run.id || github.ref }}" in _workflow("ci.yml")
+
+
+def test_no_ci_job_can_write_to_the_repository():
+    """A run started by another workflow can be handed a token that writes."""
+    text = _workflow("ci.yml")
+    jobs = text.split("\njobs:\n")[1]
+    read_only = "    permissions:\n      contents: read\n"
+    assert jobs.count(read_only) == len(re.findall(r"^  \w[\w-]*:$", jobs, re.M))
+    assert ": write" not in text
+
+
 # --- render ------------------------------------------------------------------
 
 def test_render_stays_on_the_free_plan(render):

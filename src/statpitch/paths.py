@@ -84,6 +84,11 @@ def live_odds_file() -> Path:
     return processed_dir() / "live_odds.parquet"
 
 
+def closing_odds_dir() -> Path:
+    """Prices saved within 3 hours of kickoff, one file a month, only added to."""
+    return data_root() / "live" / "closing_odds"
+
+
 def card_file() -> Path:
     """Today's graded selections, built offline by `scripts/build_card.py`.
 

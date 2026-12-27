@@ -79,9 +79,8 @@ jobs:
       # empty board — and charged again tomorrow. Fixtures outside the horizon
       # are not left blank: build_card prices them at 1/p_model.
       #
-      # Then 1X2 everywhere inside it, all three markets only where a fixture
-      # kicks off today. Measured at ~8 credits a run, ~210 a month against a
-      # 500 budget. Without a key this exits 1 and the step is skipped rather
+      # Then 1X2 everywhere inside it: 156 to 226 credits a month on real kickoff
+      # times. The rest of the 500 pays for closing-odds.yml. Without a key this exits 1 and the step is skipped rather
       # than failing the run.
       - name: Capture prices from The Odds API
         continue-on-error: true

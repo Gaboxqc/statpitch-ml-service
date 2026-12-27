@@ -224,14 +224,14 @@ def test_the_flag_can_tighten_but_not_loosen(tmp_path, monkeypatch):
 #: committing, not of the ledger specifically.
 COMMITTING_WORKFLOWS = [
     "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml", "capture-odds.yml",
-    "refresh-results.yml", "retrain.yml",
+    "refresh-results.yml", "retrain.yml", "closing-odds.yml",
 ]
 
 
 @pytest.mark.parametrize(
     "name",
     ["ci.yml", "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml",
-     "capture-odds.yml", "refresh-results.yml", "retrain.yml"],
+     "capture-odds.yml", "refresh-results.yml", "retrain.yml", "closing-odds.yml"],
 )
 def test_every_workflow_pins_a_python_version(name):
     assert 'python-version: "3.11"' in _workflow(name)
@@ -448,6 +448,28 @@ def test_the_odds_capture_never_cancels_itself():
     re-fetched, so the lost capture is unrecoverable rather than merely delayed.
     """
     assert "cancel-in-progress: false" in _workflow("capture-odds.yml")
+
+
+def test_a_second_closing_odds_run_sees_what_the_first_one_saved():
+    """The timer and the backup schedule can both start it. On the commit it was
+    started for, a run that waited would miss those prices and buy them again."""
+    text = _workflow("closing-odds.yml")
+    assert "ref: main" in text
+    assert "group: closing-odds\n  cancel-in-progress: false" in text
+
+
+def test_a_new_months_closing_odds_file_is_committed():
+    """A plain `git diff` doesn't list a file git has never seen."""
+    text = _workflow("closing-odds.yml")
+    assert text.index("git add data/live/closing_odds") < text.index("git diff --cached --quiet")
+
+
+def test_closing_odds_do_not_redeploy_the_api():
+    assert "[skip render]" in _workflow("closing-odds.yml")
+
+
+def test_ci_tests_the_odds_timer():
+    assert "node --test ops/odds-timer/worker.test.mjs" in _workflow("ci.yml")
 
 
 def test_the_odds_capture_runs_daily_not_weekly():

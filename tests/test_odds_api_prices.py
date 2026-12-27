@@ -11,7 +11,6 @@ feed" — true of football-data.co.uk, and not of this source.
 
 from __future__ import annotations
 
-import pandas as pd
 import pytest
 
 from statpitch.data import odds_api
@@ -146,34 +145,35 @@ def test_an_event_without_a_kickoff_is_dropped():
     assert odds_api.parse_odds(rows, "ENG.PL", cid="T1").empty
 
 
-# --- the daily / matchday split -----------------------------------------------
+# --- what the daily sweep buys ------------------------------------------------
 
-@pytest.fixture
-def fixtures():
+def test_the_daily_sweep_buys_only_1x2_even_on_a_match_day(tmp_path, monkeypatch):
+    """Totals and handicaps would cost two more credits per competition, which
+    the prices near kickoff need."""
+    import importlib.util
+    import sys
     from datetime import UTC, datetime, timedelta
+    from pathlib import Path
 
-    today = datetime.now(UTC).date()
-    return pd.DataFrame({
-        "competition_id": ["ENG.PL", "ITA.SERIEA"],
-        "date": [pd.Timestamp(today), pd.Timestamp(today + timedelta(days=4))],
-        "home_team": ["A", "C"], "away_team": ["B", "D"],
-    })
+    path = Path(__file__).resolve().parents[1] / "scripts" / "collect_odds_api.py"
+    spec = importlib.util.spec_from_file_location("collect_odds_api", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
 
+    soon = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
+    asked = []
+    monkeypatch.setenv(odds_api.ENV_KEY, "test-key")
+    monkeypatch.setenv("STATPITCH_DATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["collect_odds_api.py", "--competitions", "ENG.PL"])
+    monkeypatch.setattr(
+        odds_api, "fetch_events", lambda c, **kw: [_event("A", "B", soon)]
+    )
+    monkeypatch.setattr(
+        odds_api, "fetch_odds", lambda c, *, markets, budget: asked.append(markets)
+    )
 
-def test_a_competition_playing_today_gets_every_market(fixtures):
-    assert odds_api.markets_for("ENG.PL", fixtures) == odds_api.MATCHDAY_MARKETS
-
-
-def test_a_competition_not_playing_today_gets_one_market(fixtures):
-    """One credit keeps a price series running; three would not be affordable
-    across every competition every day."""
-    assert odds_api.markets_for("ITA.SERIEA", fixtures) == odds_api.DAILY_MARKETS
-    assert len(odds_api.DAILY_MARKETS) == 1
-
-
-def test_no_fixture_list_falls_back_to_the_cheap_sweep():
-    assert odds_api.markets_for("ENG.PL", None) == odds_api.DAILY_MARKETS
-    assert odds_api.markets_for("ENG.PL", pd.DataFrame()) == odds_api.DAILY_MARKETS
+    assert script.main() == 0
+    assert asked == [("h2h",)]
 
 
 # --- the budget must not undercount -------------------------------------------
@@ -193,14 +193,3 @@ def test_a_multi_market_request_costs_more_than_one_credit():
         max_age=0, costs_credits=True, cost=3,
     )
     assert budget.spent_this_run == 3
-
-
-def test_the_matchday_sweep_stays_inside_the_monthly_allowance():
-    """Seven competitions, two of them playing, is eleven credits a day.
-
-    Thirty days of that is 330 against a 500 allowance — the arithmetic the
-    daily/matchday split exists to satisfy.
-    """
-    playing, idle = 2, 5
-    daily = idle * len(odds_api.DAILY_MARKETS) + playing * len(odds_api.MATCHDAY_MARKETS)
-    assert daily * 30 < odds_api.MONTHLY_CREDITS

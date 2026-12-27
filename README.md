@@ -143,8 +143,13 @@ them, put the connection string in `.env` as `MLFLOW_BACKEND_STORE_URI` (see
 uvx --with "psycopg[binary]" mlflow@3.19.0 --env-file .env ui
 ```
 
-Then go to http://127.0.0.1:5000 and choose `goal-model`. Keep the version equal
-to `mlflow-skinny` in `requirements.txt`: a newer screen asks to change the
+Without a copy of this repo, leave out `--env-file .env` and set
+`MLFLOW_BACKEND_STORE_URI` in the terminal instead.
+
+Then go to http://127.0.0.1:5000/#/experiments/1/runs. Opening `goal-model` from
+the home page lands on MLflow's page for AI chat apps instead, which looks empty.
+
+Keep the version equal to `mlflow-skinny` in `requirements.txt`: a newer screen asks to change the
 database, and the job could then no longer write to it.
 
 ## Current state

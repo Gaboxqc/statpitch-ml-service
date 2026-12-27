@@ -43,9 +43,9 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 ## B. MLflow (R1)
 
-- [ ] **7. Log training runs to MLflow.**
+- [x] **7. Log training runs to MLflow** ([PR 67](https://github.com/Gaboxqc/statpitch-ml-service/pull/67)).
   *Done when* one real training run shows its settings, data checksums, code version, log loss, Brier score, calibration error and gap to closing odds in Neon.
-- [ ] **8. Move the 7 existing versions.**
+- [ ] **8. Move the 8 versions trained before task 7.**
   *Done when* a script confirms every number matches `registry.json`, and exactly one version is marked live.
 - [ ] **9. Promote through MLflow.** Promotion moves the live marker and writes `models/live.json`.
   *Done when* tests show a worse model is refused with its reason recorded, and daily predictions still run with Neon unreachable.

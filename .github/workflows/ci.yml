@@ -13,6 +13,7 @@ on:
   workflow_run:
     workflows:
       - Capture odds
+      - Closing odds
       - Fetch Club Elo
       - Flag card
       - Refresh fixtures
@@ -68,6 +69,9 @@ jobs:
       # needs a network call fails here rather than passing on a warm cache.
       - name: Test
         run: pytest
+
+      - name: Test the odds timer
+        run: node --test ops/odds-timer/worker.test.mjs
 
   # Its own job, so that a newly published flaw never hides the test results.
   security:

@@ -136,12 +136,13 @@ MARKET_NAMES: dict[str, str] = {
     "h2h": "1x2", "totals": "ou", "spreads": "ah",
 }
 
-#: What a daily sweep asks for. One market, so one credit per competition.
+#: What both odds jobs ask for. One market, so one credit per competition.
+#:
+#: Totals and handicaps were bought on match days until the near-kickoff prices
+#: (`closing_odds`) needed those credits. The selection rule uses 1X2 only.
+#: Replayed on real kickoff times, buying all of it costs 540 to 727 credits a
+#: month against an allowance of 500.
 DAILY_MARKETS = ("h2h",)
-
-#: What a competition playing today gets. Three markets, so three credits, spent
-#: only where a fixture actually kicks off, which is where they are worth having.
-MATCHDAY_MARKETS = ("h2h", "totals", "spreads")
 
 #: How near a kickoff has to be before a credit is spent on it.
 #:
@@ -572,26 +573,6 @@ def parse_odds(
     return frame.sort_values(
         ["date", "fd_home", "selection_key"]
     ).reset_index(drop=True)
-
-
-def markets_for(
-    competition_id: str, fixtures, *, now: datetime | None = None
-) -> tuple[str, ...]:
-    """Three markets on a matchday, one otherwise.
-
-    A competition with a fixture kicking off today gets totals and handicaps as
-    well as 1X2, because that is the day the extra markets are worth their
-    credits. Every other day it gets 1X2 alone, which keeps a price series
-    running for CLV at one credit per competition.
-    """
-    today = (now or datetime.now(UTC)).astimezone(UTC).date()
-    if fixtures is None or fixtures.empty:
-        return DAILY_MARKETS
-    playing = fixtures[
-        (fixtures["competition_id"] == competition_id)
-        & (fixtures["date"].dt.date == today)
-    ]
-    return MATCHDAY_MARKETS if not playing.empty else DAILY_MARKETS
 
 
 def next_kickoff(events: list[dict] | None) -> datetime | None:

@@ -1,4 +1,4 @@
-"""Capture prices from The Odds API — 1X2 daily, everything on a matchday.
+"""Capture 1X2 prices from The Odds API, daily.
 
     python scripts/collect_odds_api.py [--dry-run] [--markets h2h totals spreads]
 
@@ -26,9 +26,13 @@ The budget, which is the whole design constraint
 fixture — so twenty fixtures cost exactly what one does, and the cost is driven
 entirely by how many competitions x markets are asked for.
 
-    daily 1X2 sweep, competitions playing within 3d  ~4 credits   ~120/month
-    + totals and handicaps, matchday competitions    ~2-6 extra   ~90/month
-                                                                  ~210/month
+    this sweep, 1X2, competitions playing within 3 days   156-226/month
+    near kickoff, 1X2 (`collect_closing_odds.py`)         182-235/month
+                                                          338-461/month
+
+Those are real kickoff times of 16 competitions, April and September 2026 to
+January 2027, replayed. Totals and handicaps on match days would add 200 to 270 a
+month and break the budget, so they are no longer bought.
 
 Two free questions are asked before any credit is spent, and between them they
 are what makes a daily sweep affordable at all:
@@ -78,7 +82,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Report, write nothing.")
     parser.add_argument(
         "--markets", nargs="+", default=None,
-        help="Override the daily/matchday split and ask for these everywhere.",
+        help="Ask for these instead of 1X2. Each one costs a credit per competition.",
     )
     parser.add_argument(
         "--competitions", nargs="+", default=None,
@@ -105,7 +109,7 @@ def main() -> int:
     fixtures_path = paths.fixtures_file()
     fixtures = pd.read_parquet(fixtures_path) if fixtures_path.exists() else None
     if fixtures is None:
-        log.warning("no fixture list — every competition will be treated as non-matchday")
+        log.warning("no fixture list — prices can't be matched to fixtures")
 
     budget = odds_api.Budget()
     cid = live.capture_id()
@@ -148,10 +152,7 @@ def main() -> int:
     frames: list[pd.DataFrame] = []
     plan: dict[str, list[str]] = {}
     for competition_id in with_events:
-        markets = (
-            tuple(args.markets) if args.markets
-            else odds_api.markets_for(competition_id, fixtures)
-        )
+        markets = tuple(args.markets) if args.markets else odds_api.DAILY_MARKETS
         plan[competition_id] = list(markets)
         payload = odds_api.fetch_odds(competition_id, markets=markets, budget=budget)
         if not payload:

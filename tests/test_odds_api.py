@@ -340,12 +340,12 @@ def test_next_kickoff_normalises_a_naive_timestamp_to_utc():
 #: horizon gate is not a saving — it is the only reason the sweep fits at all.
 def worst_case_monthly_credits(n_competitions: int) -> int:
     daily = n_competitions * len(odds_api.DAILY_MARKETS) * 30
-    matchday_extra = (
-        n_competitions
-        * (len(odds_api.MATCHDAY_MARKETS) - len(odds_api.DAILY_MARKETS))
-        * 30
-    )
-    return daily + matchday_extra
+    return daily + NEAR_KICKOFF_CREDITS
+
+
+#: What the near-kickoff job spends from the same allowance in a quiet month:
+#: September 2026, replayed on real kickoff times.
+NEAR_KICKOFF_CREDITS = 182
 
 
 def usable_credits() -> int:
@@ -355,8 +355,8 @@ def usable_credits() -> int:
 def test_the_horizon_gate_is_load_bearing_not_an_optimisation():
     """Without it the shipped competition count does not fit in the free tier.
 
-    Asking every mapped competition for one market every day, and three on the
-    days it plays, costs far more than the 450 usable credits a month. The sweep
+    Asking every mapped competition for one market every day, beside the prices
+    near kickoff, costs far more than the 450 usable credits a month. The sweep
     only fits because `worth_a_credit` declines competitions with no fixture
     inside `PRICING_HORIZON_DAYS` — out of season, or simply not playing soon.
 

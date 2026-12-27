@@ -140,7 +140,7 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 **Training:** fetch results → train → compare with the live model → log to MLflow → if not worse, move the `live` marker, write `live.json`, publish the file. If MLflow can't be reached, the run fails and the current model stays.
 
 **Picks:** save prices → apply the Pinnacle rule to every competition → label each pick → save all, show the best 3 → settle against the closing price.
-**Credits (estimate):** about 310 of 500 a month: 120 for the daily check and 190 for two prices per match day. To stay inside the limit, over/under and handicap prices are no longer fetched. The rule doesn't use them, but the site's "best overall bet" would lose real prices for those markets.
+**Credits (estimate):** 338 to 461 of 500 a month, replayed on real kickoff times of 16 competitions (April and September 2026 to January 2027): 156 to 226 for the daily check and 182 to 235 for prices near kickoff. The first estimate, 310, was too low. To stay inside the limit, over/under and handicap prices are no longer fetched. The rule doesn't use them, but the site's "best overall bet" would lose real prices for those markets.
 
 **Explanations:** give the model only that match's facts → it writes 2 to 3 sentences → the checker extracts every number and club name and compares them with the facts → any mismatch, or words such as "guaranteed", means the template is used.
 **Limit of the checker:** it catches false numbers and names. A wrong claim without either, such as "in great form", can slip through, so the prompt bans claims that aren't in the facts and I review a sample by hand.

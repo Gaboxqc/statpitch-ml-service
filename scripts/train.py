@@ -31,7 +31,7 @@ from statpitch import decision_config, paths
 from statpitch.data import store
 from statpitch.features import build as fb
 from statpitch.features import pipeline
-from statpitch.models import registry, training
+from statpitch.models import registry, tracking, training
 from statpitch.models.goals import DEFAULT_PARAMS
 
 log = logging.getLogger("train")
@@ -84,6 +84,39 @@ def _against_incumbent(incumbent, frame, seasons, first_fold, losses) -> dict:
     return paired
 
 
+def _open_tracking(required: bool) -> bool:
+    """Whether this run will be recorded in MLflow.
+
+    Checked before training, so that a missing secret costs seconds and not a
+    whole run. A gated run can change the live model, so it must be recorded.
+    """
+    if not required and not tracking.configured():
+        log.warning("%s is not set; this run will not be in MLflow", tracking.URI_VARIABLE)
+        return False
+    tracking.connect()
+    return True
+
+
+def _register(
+    models: registry.Registry,
+    entry: registry.Entry,
+    decision: registry.GateDecision | None,
+    *,
+    tracked: bool,
+) -> None:
+    """Record the run, then register it, then promote it if the gate said so.
+
+    MLflow comes first: if it fails nothing else has changed, and no model can go
+    live without a record of how it was made.
+    """
+    if tracked:
+        tracking.log_run(entry, decision)
+    models.add(entry)
+    if decision is not None and decision.promote:
+        models.promote(entry.version)
+    models.save()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true",
@@ -102,6 +135,14 @@ def main() -> int:
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
+    tracked = False
+    if not args.dry_run:
+        try:
+            tracked = _open_tracking(required=args.gate)
+        except tracking.TrackingError as error:
+            log.error("%s", error)
+            return 1
 
     built = pipeline.assemble()
     frame = built.history
@@ -148,8 +189,9 @@ def main() -> int:
         log.error("no fold produced a usable score")
         return 1
     log.info(
-        "walk-forward: log_loss %.4f +/- %.4f over %d folds (%d rows)",
+        "walk-forward: log_loss %.4f +/- %.4f  brier %.4f  ece %.4f over %d folds (%d rows)",
         summary["mean_log_loss"], summary["std_log_loss"],
+        summary["mean_brier"], summary["mean_ece"],
         summary["folds"], summary["total_validation_rows"],
     )
 
@@ -241,20 +283,17 @@ def main() -> int:
             }
         decision = registry.gate(entry, models.promoted, paired=paired)
         entry.notes = "; ".join(filter(None, [entry.notes, f"gate: {decision.reason}"]))
-        models.add(entry)
+        _register(models, entry, decision, tracked=tracked)
         if decision.promote:
-            models.promote(version)
             log.info("gate passed, promoted %s — %s", version, decision.reason)
         else:
             log.warning(
                 "gate refused %s, keeping %s — %s",
                 version, decision.incumbent or "nothing", decision.reason,
             )
-        models.save()
         return 0
 
-    models.add(entry)
-    models.save()
+    _register(models, entry, None, tracked=tracked)
 
     log.info("wrote %s and registered %s (not promoted)", destination, version)
     if dirty:

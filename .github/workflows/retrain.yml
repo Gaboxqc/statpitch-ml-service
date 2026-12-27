@@ -47,7 +47,11 @@ jobs:
       # refitted on the same folds and the two are compared match by match; the
       # candidate is promoted only if it is not worse. A refusal is recorded with
       # its reason rather than failing the run.
+      # Every run is recorded in MLflow first. If its database cannot be reached the
+      # job fails here and the live model stays.
       - name: Train and gate
+        env:
+          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
         run: python scripts/train.py --gate --notes "retrain.yml $(date -u +%Y-%m-%d)"
 
       # Publishing is what stops the next refresh having to retrain. Only the

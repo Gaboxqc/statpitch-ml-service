@@ -129,10 +129,18 @@ def test_aggregate_reports_spread_not_just_a_mean(frame):
     assert summary["mean_log_loss"] > 0
 
 
+def test_brier_matches_a_hand_calculation():
+    """A home win given 0.5/0.3/0.2 costs 0.25 + 0.09 + 0.04, and a sure miss costs 2."""
+    matches = pd.DataFrame({"result": ["H", "A"]})
+    probabilities = np.array([[0.5, 0.3, 0.2], [1.0, 0.0, 0.0]])
+    scored = training.score_probabilities(probabilities, matches)
+    assert scored["brier"] == pytest.approx((0.38 + 2.0) / 2)
+
+
 def test_aggregate_ignores_folds_too_small_to_mean_anything():
     tiny = [
-        {"log_loss": 1.0, "accuracy": 0.5, "ece": 0.01, "n": 10, "counted": False},
-        {"log_loss": 0.9, "accuracy": 0.5, "ece": 0.01, "n": 900, "counted": True},
+        {"log_loss": 1.0, "brier": 0.6, "accuracy": 0.5, "ece": 0.01, "n": 10, "counted": False},
+        {"log_loss": 0.9, "brier": 0.5, "accuracy": 0.5, "ece": 0.01, "n": 900, "counted": True},
     ]
     assert training.aggregate(tiny)["folds"] == 1
 

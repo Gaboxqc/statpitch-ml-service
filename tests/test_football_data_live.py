@@ -252,6 +252,24 @@ def test_curated_alias_wins_over_an_automatic_match():
     assert "Barcelona" in resolution.curated
 
 
+@pytest.mark.parametrize("name", ["Sp Lisbon", "Sporting Lisbon"])
+def test_both_feed_names_for_sporting_reach_the_lisbon_club(name):
+    """football-data writes "Sp Lisbon" and The Odds API "Sporting Lisbon".
+
+    "Sporting" alone also names the Braga club, so neither spelling matches on
+    its own, and Braga must keep its own prices when both are on the board.
+    """
+    resolution = live.resolve_clubs(
+        [name, "Braga"],
+        ["Sporting Clube de Portugal", "Sporting Clube de Braga", "Sport Lisboa e Benfica"],
+        "POR.PRIMEIRA",
+    )
+    assert resolution.mapping == {
+        name: "Sporting Clube de Portugal",
+        "Braga": "Sporting Clube de Braga",
+    }
+
+
 def test_unmatched_clubs_are_reported_not_guessed():
     resolution = live.resolve_clubs(
         ["Wolves"], ["Arsenal FC", "Chelsea FC"], "ENG.PL"

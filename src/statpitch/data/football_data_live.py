@@ -184,6 +184,8 @@ CLUB_ALIASES: dict[str, dict[str, str]] = {
         # so the strict resolver correctly refuses rather than picking one. Same
         # shape as the Espanyol/Barcelona case above.
         "Sp Lisbon": "Sporting Clube de Portugal",
+        # The Odds API's spelling of the same club.
+        "Sporting Lisbon": "Sporting Clube de Portugal",
     },
     "NED.EREDIVISIE": {
         # The fixture list carries the club's initials, which share no token

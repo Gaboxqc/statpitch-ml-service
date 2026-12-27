@@ -104,7 +104,7 @@ def eligible_seasons(frame: pd.DataFrame, holdout: str) -> list[str]:
 
 
 def score(model: GoalModel, frame: pd.DataFrame) -> dict[str, float]:
-    """1X2 log-loss, accuracy and ECE for one set of rows."""
+    """1X2 log-loss, Brier score, accuracy and ECE for one set of rows."""
     return score_probabilities(model.predict_one_x_two(frame), frame)
 
 
@@ -118,13 +118,14 @@ def match_losses(probabilities: np.ndarray, frame: pd.DataFrame) -> pd.Series:
 def score_probabilities(probabilities: np.ndarray, frame: pd.DataFrame) -> dict[str, float]:
     labels = np.array([CLASSES.index(r) for r in frame["result"]])
     predicted = probabilities.argmax(axis=1)
+    outcomes = calibration.one_hot(labels)
     return {
         "log_loss": float(log_loss(labels, probabilities, labels=[0, 1, 2])),
+        # Summed over the three outcomes, so 0 is perfect and 2 is worst.
+        "brier": float(np.mean(np.sum((probabilities - outcomes) ** 2, axis=1))),
         "accuracy": float((predicted == labels).mean()),
         "ece": float(
-            calibration.expected_calibration_error(
-                probabilities, calibration.one_hot(labels)
-            )
+            calibration.expected_calibration_error(probabilities, outcomes)
         ),
         "n": int(len(frame)),
     }
@@ -201,7 +202,7 @@ def aggregate(folds: list[dict]) -> dict[str, float]:
     if not counted:
         return {}
     out: dict[str, float] = {"folds": len(counted)}
-    for metric in ("log_loss", "accuracy", "ece"):
+    for metric in ("log_loss", "brier", "accuracy", "ece"):
         values = np.array([f[metric] for f in counted], dtype=float)
         out[f"mean_{metric}"] = float(values.mean())
         out[f"std_{metric}"] = float(values.std(ddof=1)) if len(values) > 1 else 0.0

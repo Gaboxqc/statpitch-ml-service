@@ -31,6 +31,15 @@ xgboost>=2.1
 shap>=0.46             # FR-32 per-bet explainability
 optuna>=3.6
 
+# --- training records ---
+# The client only. Full mlflow adds a web server and needs an older pyarrow than
+# the one that writes our parquet files; README says how to open its screen.
+mlflow-skinny>=3.19
+# What the client needs to write to Postgres, which it does not install itself.
+sqlalchemy>=2.1        # from 2.1, postgresql:// means psycopg and not psycopg2
+alembic>=1.20
+psycopg[binary]>=3.3
+
 # --- serving ---
 fastapi>=0.115
 uvicorn[standard]>=0.30

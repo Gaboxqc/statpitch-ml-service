@@ -64,6 +64,7 @@ src/statpitch/
     snapshot.py        The ratings in a form the API can carry without xgboost
     training.py        Walk-forward validation, paired and against the market
     registry.py        Every trained artifact, and the promotion gate
+    tracking.py        Each training run recorded in MLflow
     calibration.py     Reliability curves and ECE (FR-16b)
     entrant_prior.py   Entry-round Elo prior for unrated cup clubs (FR-9)
     knockout.py        Extra time and shootouts, measured not assumed (FR-8, FR-7)
@@ -129,6 +130,22 @@ Train, and see how it compares with the promoted model and the closing line
 ```bash
 python scripts/train.py --dry-run
 ```
+
+### Training runs
+
+The monthly Retrain job records every run in MLflow: settings, input checksums,
+commit, scores per season and the gap to the closing odds. The records live in a
+Neon Postgres project of their own, and there is no MLflow server. To look at
+them, put the connection string in `.env` as `MLFLOW_BACKEND_STORE_URI` (see
+`.env.example`) and open the screen on your computer:
+
+```bash
+uvx --with "psycopg[binary]" mlflow@3.19.0 --env-file .env ui
+```
+
+Then go to http://127.0.0.1:5000 and choose `goal-model`. Keep the version equal
+to `mlflow-skinny` in `requirements.txt`: a newer screen asks to change the
+database, and the job could then no longer write to it.
 
 ## Current state
 

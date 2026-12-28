@@ -45,9 +45,10 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 - [x] **7. Log training runs to MLflow** ([PR 67](https://github.com/Gaboxqc/statpitch-ml-service/pull/67)).
   *Done when* one real training run shows its settings, data checksums, code version, log loss, Brier score, calibration error and gap to closing odds in Neon.
-- [ ] **8. Move the 8 versions trained before task 7.**
+- [x] **8. Move the 8 versions trained before task 7** ([PR 69](https://github.com/Gaboxqc/statpitch-ml-service/pull/69)).
   *Done when* a script confirms every number matches `registry.json`, and exactly one version is marked live.
 - [ ] **9. Promote through MLflow.** Promotion moves the live marker and writes `models/live.json`.
+  Start by running the "Move models to MLflow" job again: until then a Retrain promotes only in the registry.
   *Done when* tests show a worse model is refused with its reason recorded, and daily predictions still run with Neon unreachable.
 - [ ] **10. Remove the old registry.**
   *Done when* nothing refers to it and a full retrain finishes on GitHub.

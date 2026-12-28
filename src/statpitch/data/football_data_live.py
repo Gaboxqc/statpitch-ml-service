@@ -675,11 +675,10 @@ def append_snapshot(frame: pd.DataFrame, path: Path | None = None) -> tuple[Path
     keyless feed does not carry Pinnacle and the paid one is the only source of
     the reference MODEL_CARD §5's finding is defined on.
 
-    The two sources price disjoint selections in practice (measured at the time
-    of writing: 336 free rows, 191 paid, zero shared keys), because the free feed
-    publishes one league matchday block at a time and the paid one is what
-    reaches the cups and midweek. Where they ever do collide the row already on
-    file wins, which preserves the re-run semantics this check exists for.
+    The two sources do price the same matches: from 2026-12-24 to 12-28 every
+    daily run lost paid rows, Pinnacle's prices included, to a free row with the
+    same key. So `collect_odds_api.py` marks its captures with a suffix, and a
+    row already on file wins only against a re-run of the same source.
     """
     destination = path or paths.live_odds_file()
     destination.parent.mkdir(parents=True, exist_ok=True)

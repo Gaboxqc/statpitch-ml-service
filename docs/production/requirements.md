@@ -31,7 +31,7 @@ There are no paying customers in this version.
 
 - [ ] Every training run records its settings, data checksums, code version, log loss, Brier score, calibration error and gap to the closing odds.
 - [ ] Each trained model is a version in the MLflow registry, and exactly one is marked as live.
-- [ ] All 7 versions in today's `models/registry.json` are moved over with their numbers unchanged. Only then is the old registry removed.
+- [ ] All 9 versions in `models/registry.json` are moved over with their numbers unchanged. Only then is the old registry removed.
 - [ ] A worse model is still refused automatically, with the reason recorded.
 - [ ] With MLflow or its database unreachable, the API and the daily predictions still work.
 

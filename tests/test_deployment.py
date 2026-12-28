@@ -549,13 +549,13 @@ def test_the_rating_snapshot_is_committed_with_the_predictions(name):
     assert "rating_snapshot.json" in text
 
 
-def test_only_the_training_step_receives_the_mlflow_secret():
-    """It gives full access to the database, so no other step or job needs it."""
+def test_only_training_and_the_model_copy_receive_the_mlflow_secret():
+    """It gives full access to the database, so no other step or job gets it."""
     uses = {
         path.name: text.count("secrets.MLFLOW_TRACKING_URI")
         for path in WORKFLOWS.glob("*.yml")
         if "MLFLOW" in (text := path.read_text(encoding="utf-8"))
     }
-    assert uses == {"retrain.yml": 1}
+    assert uses == {"retrain.yml": 1, "move-models.yml": 1}
     step = _workflow("retrain.yml").split("- name: Train and gate")[1].split("- name:")[0]
     assert "secrets.MLFLOW_TRACKING_URI" in step

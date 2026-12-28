@@ -1,0 +1,45 @@
+name: Move models to MLflow
+
+# By hand only. It copies the versions in models/registry.json into MLflow and
+# fails if any number differs. It is safe to run again, and it goes away together
+# with the registry.
+on:
+  workflow_dispatch:
+
+# It writes to MLflow's database and to nothing in this repo.
+permissions:
+  contents: read
+
+# Retrain's group: a retrain finishing halfway through would change the registry
+# this compares against.
+concurrency:
+  group: model
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # `main`, not the commit that was current when the button was pressed: this
+      # may have waited for a retrain that has pushed a new version since.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+
+      - name: Copy and check
+        env:
+          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/move_registry.py

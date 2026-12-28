@@ -136,3 +136,11 @@ def test_fetch_rejects_an_archive_without_the_version_directory(
     monkeypatch.setattr(release, "_run", fake_run)
     with pytest.raises(release.ReleaseError, match="does not contain"):
         release.fetch("goals-5")
+
+
+def test_published_lists_model_releases_by_version(monkeypatch):
+    listed = "model-goals-1\thttps://example.test/1\nv2.0\thttps://example.test/other\n"
+    monkeypatch.setattr(
+        release, "_run", lambda args: subprocess.CompletedProcess(args, 0, stdout=listed)
+    )
+    assert release.published() == {"goals-1": "https://example.test/1"}

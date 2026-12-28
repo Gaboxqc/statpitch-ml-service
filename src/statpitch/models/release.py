@@ -120,6 +120,19 @@ def publish(version: str, *, notes: str = "") -> str:
     return tag
 
 
+def published() -> dict[str, str]:
+    """The page of every release that holds a model file, by model version."""
+    listed = _run([
+        "gh", "api", "--paginate", "repos/{owner}/{repo}/releases?per_page=100",
+        "--jq", ".[] | select(.assets | length > 0) | [.tag_name, .html_url] | @tsv",
+    ]).stdout
+    pages = dict(line.split("\t") for line in listed.splitlines())
+    return {
+        tag.removeprefix(TAG_PREFIX): url
+        for tag, url in pages.items() if tag.startswith(TAG_PREFIX)
+    }
+
+
 def fetch(version: str) -> Path:
     """Download and unpack an artifact, returning its local directory."""
     target = paths.models_dir() / version

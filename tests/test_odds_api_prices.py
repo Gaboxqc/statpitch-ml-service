@@ -11,9 +11,18 @@ feed" — true of football-data.co.uk, and not of this source.
 
 from __future__ import annotations
 
+import importlib.util
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
 import pytest
 
+from statpitch import paths
+from statpitch.data import football_data_live as live
 from statpitch.data import odds_api
+from statpitch.decision import card
 
 
 def _event(home, away, stamp="2026-08-28T19:00:00Z", *, books=None):
@@ -147,19 +156,53 @@ def test_an_event_without_a_kickoff_is_dropped():
 
 # --- what the daily sweep buys ------------------------------------------------
 
-def test_the_daily_sweep_buys_only_1x2_even_on_a_match_day(tmp_path, monkeypatch):
-    """Totals and handicaps would cost two more credits per competition, which
-    the prices near kickoff need."""
-    import importlib.util
-    import sys
-    from datetime import UTC, datetime, timedelta
-    from pathlib import Path
-
+def _daily_script():
     path = Path(__file__).resolve().parents[1] / "scripts" / "collect_odds_api.py"
     spec = importlib.util.spec_from_file_location("collect_odds_api", path)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
+    return script
 
+
+def test_a_free_price_from_the_same_minute_does_not_push_out_pinnacle(tmp_path, monkeypatch):
+    """Both captures run in one job, seconds apart, and can price the same match.
+
+    The paid rows were dropped as a repeat of the free ones, so the match lost
+    its Pinnacle price and the selection rule could not judge it.
+    """
+    monkeypatch.setenv(odds_api.ENV_KEY, "test-key")
+    monkeypatch.setenv("STATPITCH_DATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["collect_odds_api.py", "--competitions", "ENG.PL"])
+    monkeypatch.setattr(live, "capture_id", lambda when=None: "20261228T1353Z")
+    (tmp_path / "processed").mkdir()
+    pd.DataFrame({
+        "fixture_id": ["F1"], "competition_id": ["ENG.PL"], "home_team": ["Arsenal FC"],
+        "away_team": ["Chelsea FC"], "date": [pd.Timestamp(datetime.now(UTC).date())],
+    }).to_parquet(paths.fixtures_file())
+    live.append_snapshot(pd.DataFrame({
+        "capture_id": "20261228T1353Z", "fixture_id": "F1", "market": "1x2",
+        "selection_key": ["1x2_home", "1x2_draw", "1x2_away"],
+        "odds_avg": 2.0, "odds_pinnacle": float("nan"),
+    }))
+    soon = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
+    event = _event("Arsenal", "Chelsea", soon)
+    monkeypatch.setattr(odds_api, "fetch_events", lambda c, **kw: [event])
+    monkeypatch.setattr(odds_api, "fetch_odds", lambda c, **kw: [event])
+
+    assert _daily_script().main() == 0
+    saved = pd.read_parquet(paths.live_odds_file())
+    assert len(saved) == 6
+    assert card.latest_capture(saved)["odds_pinnacle"].notna().all()
+
+    # Running it again in the same minute still adds nothing.
+    assert _daily_script().main() == 0
+    assert len(pd.read_parquet(paths.live_odds_file())) == 6
+
+
+def test_the_daily_sweep_buys_only_1x2_even_on_a_match_day(tmp_path, monkeypatch):
+    """Totals and handicaps would cost two more credits per competition, which
+    the prices near kickoff need."""
+    script = _daily_script()
     soon = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
     asked = []
     monkeypatch.setenv(odds_api.ENV_KEY, "test-key")

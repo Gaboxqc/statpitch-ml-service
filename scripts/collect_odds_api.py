@@ -112,7 +112,11 @@ def main() -> int:
         log.warning("no fixture list — prices can't be matched to fixtures")
 
     budget = odds_api.Budget()
-    cid = live.capture_id()
+    # The free capture runs just before this one, usually in the same minute.
+    # Under the same id, `append_snapshot` takes these rows for a repeat of it and
+    # drops them. The suffix also sorts them last, so the card reads the price
+    # that carries Pinnacle.
+    cid = f"{live.capture_id()}-paid"
     wanted = args.competitions or list(odds_api.SPORT_KEYS)
 
     # /events is free, so find out where the fixtures are before spending

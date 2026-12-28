@@ -1,7 +1,7 @@
 """Model artifacts as release assets (Roadmap §10.1).
 
-Boosters are gitignored, so a fresh checkout has a registry describing artifacts
-nobody has. The weekly refresh used to work around that by retraining from
+Boosters are gitignored, so a fresh checkout names a live model it does not
+have. The weekly refresh used to work around that by retraining from
 scratch every run — 2.5 minutes rebuilding a model that had not changed, purely
 to get the file back.
 

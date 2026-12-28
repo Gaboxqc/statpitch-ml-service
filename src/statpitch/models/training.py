@@ -21,7 +21,7 @@ The holdout is untouched, and provably so
 
 Every season from the holdout onwards is excluded from training and validation.
 The holdout is `benchmark.model_holdout_season`. It was 2024/25 until that season
-had its single final test (`scripts/final_test.py`), and is 2025/26 since.
+had its single final test (`data/final_test_2024_2025.json`), and is 2025/26 since.
 `assert_holdout_untouched` raises before a single tree is fitted.
 
 What this deliberately does not do

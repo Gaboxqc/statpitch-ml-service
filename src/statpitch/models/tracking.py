@@ -4,10 +4,10 @@ There is no MLflow server. The client writes straight to the database named in
 `MLFLOW_TRACKING_URI`, and the MLflow screen is started on a laptop when someone
 wants to look (README, "Training runs").
 
-Metrics keep the names they have in `registry.Entry`, joined with dots, so that
-`metrics["vs_market"]["all"]["gap"]` is `vs_market.all.gap`. The registry's
-numbers can then be compared with MLflow's by name. Per-season scores share one
-name and use the season's first year as the step, which MLflow draws as a line.
+Metrics keep the names they have in `versions.Entry`, joined with dots, so that
+`metrics["vs_market"]["all"]["gap"]` is `vs_market.all.gap`. Per-season scores
+share one name and use the season's first year as the step, which MLflow draws as
+a line.
 
 No files are logged. Without a server MLflow would keep them on the machine that
 trained, and a GitHub runner is deleted minutes later. Boosters stay in GitHub
@@ -22,10 +22,10 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime
 from typing import Any
 
-from statpitch.models import registry, training
+from statpitch.models import training
+from statpitch.models.versions import Entry, GateDecision
 
 log = logging.getLogger(__name__)
 
@@ -39,9 +39,6 @@ LIVE = "live"
 
 #: What a version without a release has in place of its link.
 NO_FILE = "none"
-
-#: Set on runs copied from the registry instead of recorded while training.
-COPIED = "copied_from"
 
 #: SQLite is for tests and trying things out.
 DATABASES = ("postgresql://", "sqlite:///")
@@ -84,16 +81,10 @@ def connect() -> None:
 
 
 def log_run(
-    entry: registry.Entry,
-    decision: registry.GateDecision | None = None,
-    *,
-    copied_from: str | None = None,
+    entry: Entry,
+    decision: GateDecision | None = None,
 ) -> str:
-    """Record one trained model and return MLflow's run ID. Call `connect` first.
-
-    `copied_from` names where an older entry comes from. Its run is dated when the
-    model was trained, so that MLflow lists it in the right place.
-    """
+    """Record one trained model and return MLflow's run ID. Call `connect` first."""
     import mlflow
 
     metrics, tags = _flatten(
@@ -112,16 +103,7 @@ def log_run(
         tags["gate"] = "passed" if decision.promote else "refused"
         tags["gate_reason"] = decision.reason
 
-    trained = None
-    existing = None
-    if copied_from is not None:
-        trained = int(datetime.fromisoformat(entry.created_at).timestamp() * 1000)
-        existing = mlflow.MlflowClient().create_run(
-            experiment_id(), start_time=trained, run_name=entry.version,
-            tags={COPIED: copied_from},
-        ).info.run_id
-
-    with mlflow.start_run(run_id=existing, run_name=entry.version) as run:
+    with mlflow.start_run(run_name=entry.version) as run:
         mlflow.set_tags(tags)
         mlflow.log_params(_settings(entry))
         mlflow.log_metrics(metrics)
@@ -131,14 +113,11 @@ def log_run(
                  if isinstance(value, int | float)},
                 step=training.season_start(fold["validation_season"]),
             )
-    if trained is not None:
-        # Otherwise MLflow would say that the training took months.
-        mlflow.MlflowClient().set_terminated(run.info.run_id, end_time=trained)
     log.info("recorded %s in MLflow as run %s", entry.version, run.info.run_id)
     return run.info.run_id
 
 
-def record(entry: registry.Entry, decision: registry.GateDecision | None = None) -> None:
+def record(entry: Entry, decision: GateDecision | None = None) -> None:
     """Record a trained model. Nothing here makes it live.
 
     A model that is not being promoted joins the model list now, without a file.
@@ -147,17 +126,20 @@ def record(entry: registry.Entry, decision: registry.GateDecision | None = None)
 
     An earlier job may have recorded this version and failed before it pushed.
     What that job left behind is replaced, so a version keeps one run and one
-    place in the list.
+    place in the list. A version that has a model file is never replaced: it has
+    been live, and saved predictions carry its name.
     """
     import mlflow
 
     client = mlflow.MlflowClient()
     if live_version() == entry.version:
         raise TrackingError(f"{entry.version} is live in MLflow and cannot be replaced")
-    for listed in versions():
-        if listed.tags.get("version") == entry.version:
-            log.warning("replacing %s, left by a job that did not finish", entry.version)
-            client.delete_model_version(MODEL, listed.version)
+    same = [listed for listed in versions() if listed.tags.get("version") == entry.version]
+    if any(listed.tags.get("model_file") == "release" for listed in same):
+        raise TrackingError(f"{entry.version} has a model file already and cannot be replaced")
+    for listed in same:
+        log.warning("replacing %s, left by a job that did not finish", entry.version)
+        client.delete_model_version(MODEL, listed.version)
     # By name, because a run cut off early does not have its version yet.
     for run in client.search_runs(
         [experiment_id()], f"attributes.run_name = '{entry.version}'"
@@ -232,7 +214,7 @@ def move_live(version: str, page: str) -> None:
     client.set_registered_model_alias(MODEL, LIVE, listed.version)
 
 
-def live_entry() -> registry.Entry | None:
+def live_entry() -> Entry | None:
     """The live model as training recorded it, for the gate to compare against.
 
     Its scores are left out, except the walk-forward ones that the gate reads.
@@ -249,13 +231,12 @@ def live_entry() -> registry.Entry | None:
         for name in list(settings) if name.startswith("sha256.")
     }
     recorded = {name: _value(settings.pop(name)) for name in RECORDED}
-    return registry.Entry(
+    return Entry(
         version=data.tags["version"],
         created_at=data.tags["created_at"],
         git_sha=data.tags["git_sha"],
         git_dirty=data.tags["git_dirty"] == "True",
         notes=data.tags.get("notes", ""),
-        promoted=True,
         **recorded,
         # Everything else in a run is a setting of the model itself.
         params={name: _value(text) for name, text in settings.items()},
@@ -294,7 +275,7 @@ def _value(text: str) -> Any:
         return text
 
 
-def _settings(entry: registry.Entry) -> dict[str, Any]:
+def _settings(entry: Entry) -> dict[str, Any]:
     return {
         **entry.params,
         "linear": entry.linear,

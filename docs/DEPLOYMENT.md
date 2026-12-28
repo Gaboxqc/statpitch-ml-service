@@ -45,8 +45,8 @@ python -m statpitch.ops.jobs settle_ledger
 | workflow | cron (UTC) | writes |
 |---|---|---|
 | [`refresh-results.yml`](../.github/workflows/refresh-results.yml) | `30 2 * * *` | `data/processed/season/`, predictions, rating snapshot |
-| [`retrain.yml`](../.github/workflows/retrain.yml) | `0 3 1 * *` | results, `models/live.json`, `models/registry.json`, predictions; a GitHub Release; MLflow |
-| [`promote-model.yml`](../.github/workflows/promote-model.yml) | by hand | `models/live.json`, `models/registry.json`, predictions; the live label in MLflow |
+| [`retrain.yml`](../.github/workflows/retrain.yml) | `0 3 1 * *` | results, `models/live.json`, predictions; a GitHub Release; MLflow |
+| [`promote-model.yml`](../.github/workflows/promote-model.yml) | by hand | `models/live.json`, predictions; the live label in MLflow |
 | [`settle-ledger.yml`](../.github/workflows/settle-ledger.yml) | `0 4 * * *` | `data/bet_ledger.jsonl` |
 | [`flag-card.yml`](../.github/workflows/flag-card.yml) | `0 6 * * *` | `data/bet_ledger.jsonl` |
 | [`ci.yml`](../.github/workflows/ci.yml) | on push / PR | nothing |

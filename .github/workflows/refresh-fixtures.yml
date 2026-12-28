@@ -41,8 +41,8 @@ jobs:
           pip install -r requirements.txt
           pip install -e . --no-deps
 
-      # The boosters are gitignored (1.7 MB a run), so a fresh checkout has a
-      # registry entry and no artifact to go with it. This used to retrain from
+      # The boosters are gitignored (1.7 MB a run), so a fresh checkout names
+      # a live model and does not have it. This used to retrain from
       # scratch every week -- 2.5 minutes rebuilding a model that had not changed
       # -- purely to get the file back. precompute_predictions.py now downloads
       # the published asset instead (Roadmap 10.1); retraining is retrain.yml, on
@@ -79,7 +79,7 @@ jobs:
           # capture of live odds, a rebuilt card and a fresh club map, and then
           # threw all three away. live_odds.parquet is append-only and its whole
           # value is the series, which meant the series could never start.
-          paths="data/processed/fixtures.parquet                  data/processed/predictions.parquet                  data/processed/explanations.parquet                  data/processed/live_odds.parquet                  data/processed/fixture_odds_map.json                  data/processed/fixture_club_elo_map.json                  data/processed/card.parquet                  models/registry.json"
+          paths="data/processed/fixtures.parquet                  data/processed/predictions.parquet                  data/processed/explanations.parquet                  data/processed/live_odds.parquet                  data/processed/fixture_odds_map.json                  data/processed/fixture_club_elo_map.json                  data/processed/card.parquet"
           git add $paths
           # Absent until a model with a rating half is promoted, hence the guard.
           git add -A data/processed/rating_snapshot.json 2>/dev/null || true

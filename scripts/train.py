@@ -1,17 +1,17 @@
-"""Train the goal model end to end and register the artifact (Roadmap §1).
+"""Train the goal model end to end and record the artifact (Roadmap §1).
 
     python scripts/train.py [--dry-run] [--params '{"max_depth": 5}'] [--notes "..."]
 
 Before this script the project had a real model and no way to produce one:
 `GoalModel.fit` was called only from `tests/test_goals.py`, nothing was saved,
 and the deployed API served a different inference path entirely. One command now
-goes from the stored results to a versioned, registered artifact.
+goes from the stored results to a versioned, recorded artifact.
 
 The logic lives in `statpitch.models.training`; this file is argument parsing,
-file IO and registry bookkeeping. Everything with a correctness requirement is
+file IO and bookkeeping. Everything with a correctness requirement is
 importable and tested.
 
-**Registering is not promoting.** Without `--gate` an artifact is recorded with
+**Recording is not promoting.** Without `--gate` an artifact is recorded with
 its scores and left for a deliberate decision, because a pipeline that promotes
 whatever it just built is a mechanism for shipping a regression quietly. With
 `--gate`, a model that is not worse than the live one is written to
@@ -32,7 +32,7 @@ from statpitch import decision_config, paths
 from statpitch.data import store
 from statpitch.features import build as fb
 from statpitch.features import pipeline
-from statpitch.models import live, registry, tracking, training
+from statpitch.models import live, tracking, training, versions
 from statpitch.models.goals import DEFAULT_PARAMS
 
 log = logging.getLogger("train")
@@ -60,7 +60,7 @@ def _is_stale(results_through: pd.Timestamp, today: pd.Timestamp | None = None) 
 def _input_checksums() -> dict[str, str]:
     files = [f(table) for table in store.TABLES for f in (store.archive_file, store.season_file)]
     return {
-        str(path.relative_to(paths.processed_dir())): registry.checksum(path)
+        str(path.relative_to(paths.processed_dir())): versions.checksum(path)
         for path in files if path.exists()
     }
 
@@ -68,7 +68,7 @@ def _input_checksums() -> dict[str, str]:
 def _against_incumbent(incumbent, frame, seasons, first_fold, losses) -> dict:
     """Refit the incumbent's recipe on today's folds and compare match by match.
 
-    Its registered score came from other rows and possibly other leagues, so the
+    Its recorded score came from other rows and possibly other leagues, so the
     two published means are not comparable.
     """
     log.info("refitting the incumbent %s on the same folds", incumbent.version)
@@ -113,29 +113,24 @@ def _check_live() -> None:
         )
 
 
-def _register(
-    models: registry.Registry,
-    entry: registry.Entry,
-    decision: registry.GateDecision | None,
+def _record(
+    entry: versions.Entry,
+    decision: versions.GateDecision | None,
     *,
     tracked: bool,
 ) -> None:
-    """Record the run, then register it, then make it live if the gate said so.
+    """Record the run, and make it live if the gate said so.
 
     MLflow comes first: if it fails nothing else has changed, and no model can go
     live without a record of how it was made.
 
+    The same record is saved in the model's folder, which is what gets published.
     `live.json` is written last, and on GitHub it counts only once it is pushed.
-    The registry keeps saying the same, as a backup until it is removed.
     """
     if tracked:
         tracking.record(entry, decision)
-    models.add(entry)
-    promote = decision is not None and decision.promote
-    if promote:
-        models.promote(entry.version)
-    models.save()
-    if promote:
+    entry.save(paths.models_dir() / entry.version)
+    if decision is not None and decision.promote:
         live.write(entry.version)
 
 
@@ -149,7 +144,7 @@ def main() -> int:
         "--gate", action="store_true",
         help="Apply the promotion gate (Roadmap §11.2) and promote only if the "
              "candidate is not worse than the incumbent. Without this, training "
-             "registers and never promotes.",
+             "records and never promotes.",
     )
     parser.add_argument("--folds", type=int, default=DEFAULT_FOLDS,
                         help="How many recent seasons to score by walk-forward.")
@@ -179,7 +174,7 @@ def main() -> int:
         log.error(
             "the newest result is %s, over %d days old. Run "
             "`python -m statpitch.ops.jobs refresh_results` first; retraining on "
-            "unchanged data would only register the same model again.",
+            "unchanged data would only record the same model again.",
             results_through, MAX_RESULT_AGE_DAYS,
         )
         return 1
@@ -245,12 +240,12 @@ def main() -> int:
         log.info("dry run — no artifact written")
         return 0
 
-    sha, dirty = registry.git_sha()
-    version = registry.version_for(sha)
+    sha, dirty = versions.git_sha()
+    version = versions.version_for(sha)
     destination = paths.models_dir() / version
     final.save(destination)
 
-    entry = registry.Entry(
+    entry = versions.Entry(
         version=version,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
         git_sha=sha,
@@ -275,27 +270,6 @@ def main() -> int:
         notes=args.notes,
     )
 
-    models = registry.Registry.load(paths.models_dir())
-    existing = next((e for e in models.entries if e.version == version), None)
-    if existing is not None:
-        # Same day, same commit, same inputs: this is the artifact that is already
-        # registered, rebuilt. The weekly workflow retrains from a checkout that
-        # has no boosters (they are gitignored), so it lands here on any week the
-        # code and data have not moved. Re-registering would either raise or
-        # invent a second identity for one model.
-        if existing.input_checksums == entry.input_checksums:
-            log.info(
-                "%s is already registered with identical inputs; rebuilt the "
-                "artifact and left the registry unchanged", version,
-            )
-            return 0
-        log.error(
-            "%s is registered but its recorded input checksums differ from this "
-            "run's. Same commit and day, different data — commit the data change "
-            "so the version can differ too.", version,
-        )
-        return 1
-
     if args.gate:
         paired = None
         incumbent = tracking.live_entry()
@@ -304,9 +278,9 @@ def main() -> int:
             entry.metrics["paired_vs_incumbent"] = {
                 "incumbent": incumbent.version, **paired,
             }
-        decision = registry.gate(entry, incumbent, paired=paired)
+        decision = versions.gate(entry, incumbent, paired=paired)
         entry.notes = "; ".join(filter(None, [entry.notes, f"gate: {decision.reason}"]))
-        _register(models, entry, decision, tracked=tracked)
+        _record(entry, decision, tracked=tracked)
         if decision.promote:
             log.info("gate passed, promoted %s — %s", version, decision.reason)
         else:
@@ -316,13 +290,13 @@ def main() -> int:
             )
         return 0
 
-    _register(models, entry, None, tracked=tracked)
+    _record(entry, None, tracked=tracked)
 
-    log.info("wrote %s and registered %s (not promoted)", destination, version)
+    log.info("wrote %s and recorded %s (not promoted)", destination, version)
     if dirty:
         log.warning(
             "the working tree was dirty; this artifact cannot be reproduced from "
-            "%s alone, and the registry records that", sha[:8],
+            "%s alone, and its record says so", sha[:8],
         )
     return 0
 

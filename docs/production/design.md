@@ -104,10 +104,11 @@ Today the settled bets and results are for Pro accounts only.
 | File | Fields |
 |---|---|
 | `predictions/YYYY-MM.jsonl` | fixture, competition, kickoff, saved at, model version, home/draw/away probabilities |
-| `scores/YYYY-MM.jsonl` | fixture, model version, result, log loss, Brier, closing probabilities, closing source, market log loss |
+| `scores/YYYY-MM.jsonl` | fixture, competition, kickoff, model version, predicted at, scored at, score, result, log loss, Brier, closing probabilities, closing source, method that removed the margin, market log loss |
 | `explanations.jsonl` | fixture, model version, text, source (`llm` or `template`), rejection reason |
 
 - Rows are only added. The prediction that counts is the last one saved before kickoff.
+- The last row of a match in `scores/` counts. A correction adds a row, and a row marked `withdrawn` takes the score back.
 - `data/bet_ledger.jsonl` gains `evidence` (`proven` or `experimental`), `shown`, and `closing_captured_at`. Old rows are marked `legacy` and left out of both results.
 
 **Closing price source:** football-data.co.uk for the leagues, as now. For cups, the last Pinnacle price saved within 3 hours of kickoff. If there is none, the pick settles without a closing-price result.

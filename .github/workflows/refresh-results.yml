@@ -66,6 +66,13 @@ jobs:
           STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
         run: python scripts/save_predictions.py
 
+      # A failure here must not cost the results and predictions above, so the
+      # commit still runs and the last step turns the job red.
+      - name: Score finished matches
+        id: score
+        continue-on-error: true
+        run: python scripts/score_predictions.py
+
       - name: Commit what changed
         run: |
           set -euo pipefail
@@ -74,9 +81,10 @@ jobs:
           git add data/processed/season data/processed/predictions.parquet \
             data/processed/explanations.parquet
           git add -A data/processed/rating_snapshot.json 2>/dev/null || true
-          # Absent until the first prediction is saved.
-          mkdir -p data/live/predictions
+          # Absent until the first prediction is saved, or the first match scored.
+          mkdir -p data/live/predictions data/live/scores
           git add data/live/predictions
+          git add data/live/scores
           if git diff --cached --quiet; then
             echo "no new results; nothing to commit"
             exit 0
@@ -91,4 +99,10 @@ jobs:
             sleep $((attempt * 5))
           done
           echo "could not push after 3 attempts" >&2
+          exit 1
+
+      - name: Report a scoring failure
+        if: steps.score.outcome == 'failure'
+        run: |
+          echo "::error::finished matches were not scored; see that step's log"
           exit 1

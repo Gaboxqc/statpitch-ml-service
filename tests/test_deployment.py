@@ -428,6 +428,23 @@ def test_every_job_that_adds_to_the_record_checks_it_before_committing():
         assert text.index("check_append_only.py --uncommitted") < text.index("git commit -m")
 
 
+def test_finished_matches_are_scored_when_their_results_arrive():
+    text = _workflow("refresh-results.yml")
+    assert text.index("jobs refresh_results") < text.index("scripts/score_predictions.py")
+    assert text.index("scripts/score_predictions.py") < text.index("git commit -m")
+    assert text.index("git add data/live/scores") < text.index("git diff --cached --quiet")
+
+
+def test_a_scoring_failure_keeps_the_results_and_still_turns_the_job_red():
+    text = _workflow("refresh-results.yml")
+    step = text.split("- name: Score finished matches")[1].split("- name:")[0]
+    assert "id: score\n" in step
+    assert "continue-on-error: true" in step
+    last = text.split("- name: ")[-1]
+    assert "if: steps.score.outcome == 'failure'" in last
+    assert "exit 1" in last
+
+
 def test_ci_checks_the_whole_history_for_edited_lines():
     job = _workflow("ci.yml").split("\n  security:\n")[1]
     assert "fetch-depth: 0" in job

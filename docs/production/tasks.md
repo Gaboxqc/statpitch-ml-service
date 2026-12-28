@@ -50,7 +50,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 - [x] **9. Promote through MLflow** ([PR 71](https://github.com/Gaboxqc/statpitch-ml-service/pull/71)). Promotion moves the live marker and writes `models/live.json`.
   Approved with the plan: new models are named `statpitch-...`, and a "Promote a model" job goes back to an earlier one.
   *Done when* tests show a worse model is refused with its reason recorded, and daily predictions still run with Neon unreachable.
-- [ ] **10. Remove the old registry.**
+- [x] **10. Remove the old registry** ([PR 73](https://github.com/Gaboxqc/statpitch-ml-service/pull/73)). Each new model carries its own record as `training.json`.
   *Done when* nothing refers to it and a full retrain finishes on GitHub.
 
 ## C. First complete feature: scored predictions (R2)

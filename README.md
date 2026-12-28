@@ -149,6 +149,13 @@ Without a copy of this repo, leave out `--env-file .env` and set
 Then go to http://127.0.0.1:5000/#/experiments/1/runs. Opening `goal-model` from
 the home page lands on MLflow's page for AI chat apps instead, which looks empty.
 
+The versions trained before MLflow were copied by the "Move models to MLflow" job,
+which can be run again at any time from the Actions tab. It lists every version in
+`models/registry.json` as a version of the MLflow model `goal-model`, puts the label
+`live` on the one being served, and fails if anything in MLflow differs from the
+registry. Until promotion moves to MLflow, a Retrain changes only the registry, so
+run this job afterwards to bring the label up to date.
+
 Keep the version equal to `mlflow-skinny` in `requirements.txt`: a newer screen asks to change the
 database, and the job could then no longer write to it.
 

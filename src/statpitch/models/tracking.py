@@ -11,7 +11,7 @@ name and use the season's first year as the step, which MLflow draws as a line.
 
 No files are logged. Without a server MLflow would keep them on the machine that
 trained, and a GitHub runner is deleted minutes later. Boosters stay in GitHub
-Releases.
+Releases, and each version in MLflow's model list links to its release.
 
 Only training imports this. MLflow itself is imported on use, because it takes
 seconds to load and nothing else needs it.
@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import datetime
 from typing import Any
 
 from statpitch.models import registry, training
@@ -30,6 +31,14 @@ log = logging.getLogger(__name__)
 
 URI_VARIABLE = "MLFLOW_TRACKING_URI"
 EXPERIMENT = "goal-model"
+
+#: The model in MLflow's model list, and the label on the version being served.
+#: MLflow lets a label point at one version only, so two can never be live.
+MODEL = "goal-model"
+LIVE = "live"
+
+#: Set on runs copied from the registry instead of recorded while training.
+COPIED = "copied_from"
 
 #: SQLite is for tests and trying things out.
 DATABASES = ("postgresql://", "sqlite:///")
@@ -71,8 +80,17 @@ def connect() -> None:
     mlflow.set_experiment(EXPERIMENT)
 
 
-def log_run(entry: registry.Entry, decision: registry.GateDecision | None = None) -> str:
-    """Record one trained model and return MLflow's run ID. Call `connect` first."""
+def log_run(
+    entry: registry.Entry,
+    decision: registry.GateDecision | None = None,
+    *,
+    copied_from: str | None = None,
+) -> str:
+    """Record one trained model and return MLflow's run ID. Call `connect` first.
+
+    `copied_from` names where an older entry comes from. Its run is dated when the
+    model was trained, so that MLflow lists it in the right place.
+    """
     import mlflow
 
     metrics, tags = _flatten(
@@ -91,7 +109,16 @@ def log_run(entry: registry.Entry, decision: registry.GateDecision | None = None
         tags["gate"] = "passed" if decision.promote else "refused"
         tags["gate_reason"] = decision.reason
 
-    with mlflow.start_run(run_name=entry.version) as run:
+    trained = None
+    existing = None
+    if copied_from is not None:
+        trained = int(datetime.fromisoformat(entry.created_at).timestamp() * 1000)
+        existing = mlflow.MlflowClient().create_run(
+            experiment_id(), start_time=trained, run_name=entry.version,
+            tags={COPIED: copied_from},
+        ).info.run_id
+
+    with mlflow.start_run(run_id=existing, run_name=entry.version) as run:
         mlflow.set_tags(tags)
         mlflow.log_params(_settings(entry))
         mlflow.log_metrics(metrics)
@@ -101,8 +128,20 @@ def log_run(entry: registry.Entry, decision: registry.GateDecision | None = None
                  if isinstance(value, int | float)},
                 step=training.season_start(fold["validation_season"]),
             )
+    if trained is not None:
+        # Otherwise MLflow would say that the training took months.
+        mlflow.MlflowClient().set_terminated(run.info.run_id, end_time=trained)
     log.info("recorded %s in MLflow as run %s", entry.version, run.info.run_id)
     return run.info.run_id
+
+
+def experiment_id() -> str:
+    import mlflow
+
+    experiment = mlflow.get_experiment_by_name(EXPERIMENT)
+    if experiment is None:
+        raise TrackingError(f"MLflow has no experiment {EXPERIMENT!r}; call connect first")
+    return experiment.experiment_id
 
 
 def _settings(entry: registry.Entry) -> dict[str, Any]:

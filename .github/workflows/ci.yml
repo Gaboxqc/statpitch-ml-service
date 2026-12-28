@@ -112,3 +112,9 @@ jobs:
           echo "${SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks git . --log-opts="--full-history HEAD" --redact --verbose --no-banner
+
+      # Here because this job has the whole history. An edited line would undo the
+      # proof that a prediction or a price came before kickoff.
+      - name: Saved predictions and prices were only added to
+        if: ${{ !cancelled() }}
+        run: python scripts/check_append_only.py

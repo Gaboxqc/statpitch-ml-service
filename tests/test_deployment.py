@@ -405,6 +405,35 @@ def test_no_ci_job_can_write_to_the_repository():
     assert ": write" not in text
 
 
+# --- the saved predictions ------------------------------------------------------
+
+def test_every_job_that_changes_predictions_saves_them_first():
+    """Found by what each file commits, so a new job cannot be missed."""
+    jobs = {
+        p.name: text
+        for p in WORKFLOWS.glob("*.y*ml")
+        if "data/processed/predictions.parquet" in (text := p.read_text(encoding="utf-8"))
+    }
+    assert len(jobs) == 4
+    for name, text in jobs.items():
+        assert text.index("scripts/save_predictions.py") < text.index("git commit -m"), name
+        added = text.index("git add data/live/predictions")
+        assert added < text.index("git diff --cached --quiet"), name
+
+
+def test_every_job_that_adds_to_the_record_checks_it_before_committing():
+    jobs = [t for p in WORKFLOWS.glob("*.y*ml") if "git add data/live" in (t := p.read_text())]
+    assert len(jobs) == 5
+    for text in jobs:
+        assert text.index("check_append_only.py --uncommitted") < text.index("git commit -m")
+
+
+def test_ci_checks_the_whole_history_for_edited_lines():
+    job = _workflow("ci.yml").split("\n  security:\n")[1]
+    assert "fetch-depth: 0" in job
+    assert "run: python scripts/check_append_only.py\n" in job
+
+
 # --- render ------------------------------------------------------------------
 
 def test_render_stays_on_the_free_plan(render):

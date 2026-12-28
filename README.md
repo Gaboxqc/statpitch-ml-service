@@ -91,6 +91,8 @@ data/
   processed/season/    The current season, rewritten daily by refresh-results.yml
   processed/live_odds.parquet  Append-only capture log of pre-match prices
   processed/card.parquet       Graded selections; empty slate, computed reason
+  live/predictions/    Predictions saved before kickoff; lines are only ever added
+  live/closing_odds/   Prices saved within 3 hours of kickoff; likewise
 docs/05_Gaps_and_Plan.md  The three blockers on bets, and the plan to clear them
 docs/MODEL_CARD.md     What was measured, what failed, and what it means
 docs/DEPLOYMENT.md     Scheduled jobs, Render blueprint, and the free-tier limits

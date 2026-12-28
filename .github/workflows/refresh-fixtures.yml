@@ -69,6 +69,13 @@ jobs:
           STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
         run: python -m statpitch.ops.jobs refresh_fixtures ${SLOT:+--scheduled-for $SLOT}
 
+      # Straight before the commit, which has to reach GitHub before kickoff. The
+      # match times it asks for cost no credits.
+      - name: Save the coming predictions
+        env:
+          STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
+        run: python scripts/save_predictions.py
+
       - name: Commit what changed
         run: |
           set -euo pipefail
@@ -83,10 +90,14 @@ jobs:
           git add $paths
           # Absent until a model with a rating half is promoted, hence the guard.
           git add -A data/processed/rating_snapshot.json 2>/dev/null || true
+          # Absent until the first prediction is saved.
+          mkdir -p data/live/predictions
+          git add data/live/predictions
           if git diff --cached --quiet; then
             echo "fixtures and predictions unchanged; nothing to commit"
             exit 0
           fi
+          python scripts/check_append_only.py --uncommitted
           git commit -m "refresh_fixtures: $(date -u +%Y-%m-%d)"
           # A human may have pushed since checkout. Rebase rather than force.
           for attempt in 1 2 3; do

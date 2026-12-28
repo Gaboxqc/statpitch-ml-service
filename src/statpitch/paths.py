@@ -89,6 +89,11 @@ def closing_odds_dir() -> Path:
     return data_root() / "live" / "closing_odds"
 
 
+def saved_predictions_dir() -> Path:
+    """Predictions saved before kickoff, one file a month, only added to."""
+    return data_root() / "live" / "predictions"
+
+
 def card_file() -> Path:
     """Today's graded selections, built offline by `scripts/build_card.py`.
 

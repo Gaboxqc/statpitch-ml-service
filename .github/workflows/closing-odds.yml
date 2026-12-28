@@ -59,6 +59,7 @@ jobs:
             echo "no new prices; nothing to commit"
             exit 0
           fi
+          python scripts/check_append_only.py --uncommitted
           # The API doesn't read this file, so Render has nothing to redeploy.
           git commit -m "closing_odds: $(date -u +%Y-%m-%dT%H:%MZ) [skip render]"
           for attempt in 1 2 3; do

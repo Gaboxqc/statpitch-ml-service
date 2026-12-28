@@ -1,13 +1,11 @@
-"""The model registry (Roadmap §1.2).
+"""What a trained version records about itself, and the rule for promoting one.
 
-Until now training happened once, in a test, and left nothing behind. `GoalModel.fit`
-was called only from `tests/test_goals.py`; no script trained it, no artifact was
-written, and the deployed API served a different inference path entirely. The
-registry is what turns "a model was fitted at some point" into "this model,
-trained on this data, by this code, scoring this".
+`scripts/train.py` fills in an `Entry` for every model it trains. MLflow keeps all
+of them (`tracking.py`), and a copy travels inside the model's own release file as
+`training.json`, so the record of a published model survives without MLflow.
 
-What a registry entry has to carry, and why each field is not optional
-=====================================================================
+What an entry has to carry, and why each field is not optional
+==============================================================
 
 **Training window.** Two artifacts that differ only in which seasons they saw
 are not comparable, and the difference is invisible in the boosters.
@@ -27,10 +25,10 @@ differ without any commit, and then a metric moves for reasons no diff explains.
 distinguish a better model from a luckier one, which is exactly what a promotion
 gate (Roadmap §11.2) has to decide.
 
-Promotion is separate from registration
-=======================================
+Promotion is separate from recording
+====================================
 
-Registering an artifact records that it exists and how it scored. Promoting it
+Recording a model says that it exists and how it scored. Promoting it
 says it is the one to serve. They are kept apart deliberately: automatic
 retraining that promotes whatever it just built is a mechanism for shipping a
 regression quietly, and the gate that prevents that needs somewhere to record a
@@ -43,18 +41,17 @@ import hashlib
 import json
 import logging
 import subprocess
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
 
-REGISTRY_SCHEMA = 1
-REGISTRY_NAME = "registry.json"
+RECORD = "training.json"
 
 
-class RegistryError(RuntimeError):
+class VersionError(RuntimeError):
     pass
 
 
@@ -81,17 +78,27 @@ class Entry:
     input_checksums: dict[str, str]
     #: Per-fold and aggregate scores.
     metrics: dict[str, Any]
-    promoted: bool = False
     notes: str = ""
     #: Whether the artifact blends in the linear rating model. False for every
     #: entry written before that existed.
     linear: bool = False
     #: Date of the newest result the features saw. Four entries in a row once had
-    #: identical inputs and nothing in the registry said so.
+    #: identical inputs and nothing recorded said so.
     results_through: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+    def save(self, directory: Path) -> None:
+        """Write the record next to the model files, so that they travel together."""
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / RECORD).write_text(
+            json.dumps(self.as_dict(), indent=2) + "\n", encoding="utf-8"
+        )
+
+    @classmethod
+    def load(cls, directory: Path) -> Entry:
+        return cls(**json.loads((directory / RECORD).read_text(encoding="utf-8")))
 
 
 def git_sha() -> tuple[str, bool]:
@@ -111,7 +118,7 @@ def git_sha() -> tuple[str, bool]:
             capture_output=True, text=True, check=True, timeout=10,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
-        log.warning("registry: git unavailable; provenance will be incomplete")
+        log.warning("git unavailable; provenance will be incomplete")
         return "unknown", True
     return sha, bool(status)
 
@@ -132,76 +139,6 @@ def version_for(sha: str, *, now: datetime | None = None) -> str:
     """
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%d")
     return f"statpitch-{stamp}-{sha[:8]}"
-
-
-@dataclass
-class Registry:
-    path: Path
-    entries: list[Entry] = field(default_factory=list)
-
-    @classmethod
-    def load(cls, directory: Path) -> Registry:
-        path = Path(directory) / REGISTRY_NAME
-        if not path.exists():
-            return cls(path=path)
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        if raw.get("schema") != REGISTRY_SCHEMA:
-            raise RegistryError(
-                f"registry schema {raw.get('schema')!r} is not {REGISTRY_SCHEMA}"
-            )
-        return cls(
-            path=path,
-            entries=[Entry(**entry) for entry in raw.get("entries", [])],
-        )
-
-    def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(
-            json.dumps(
-                {
-                    "schema": REGISTRY_SCHEMA,
-                    "entries": [e.as_dict() for e in self.entries],
-                },
-                indent=2,
-                sort_keys=False,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-
-    def add(self, entry: Entry) -> None:
-        if any(e.version == entry.version for e in self.entries):
-            raise RegistryError(
-                f"version {entry.version!r} is already registered; a version "
-                "identifies one artifact and must not be reused"
-            )
-        self.entries.append(entry)
-
-    def get(self, version: str) -> Entry:
-        for entry in self.entries:
-            if entry.version == version:
-                return entry
-        raise RegistryError(f"no registered model {version!r}")
-
-    @property
-    def promoted(self) -> Entry | None:
-        """The artifact currently marked for serving, if any."""
-        for entry in reversed(self.entries):
-            if entry.promoted:
-                return entry
-        return None
-
-    def promote(self, version: str) -> Entry:
-        """Mark one artifact as the one to serve, demoting any other.
-
-        Exactly one promoted entry at a time: two would make "which model
-        produced this number" unanswerable, which is the question the whole
-        registry exists to answer.
-        """
-        target = self.get(version)
-        for entry in self.entries:
-            entry.promoted = entry.version == version
-        return target
 
 
 @dataclass(frozen=True)
@@ -362,10 +299,10 @@ def verify_features(expected: list[str], actual: list[str]) -> None:
     missing = [c for c in expected if c not in actual]
     extra = [c for c in actual if c not in expected]
     if not missing and not extra:
-        raise RegistryError(
+        raise VersionError(
             "feature columns match by name but not by order; the artifact was "
             f"trained on {expected[:3]}... and received {actual[:3]}..."
         )
-    raise RegistryError(
+    raise VersionError(
         f"feature mismatch — missing {missing or 'none'}, unexpected {extra or 'none'}"
     )

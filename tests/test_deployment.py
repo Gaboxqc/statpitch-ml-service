@@ -558,6 +558,6 @@ def test_only_the_jobs_that_change_models_receive_the_mlflow_secret():
         for path in WORKFLOWS.glob("*.yml")
         if "MLFLOW" in (text := path.read_text(encoding="utf-8"))
     }
-    assert uses == {"retrain.yml": 2, "promote-model.yml": 2, "move-models.yml": 1}
+    assert uses == {"retrain.yml": 2, "promote-model.yml": 2}
     step = _workflow("retrain.yml").split("- name: Train and gate")[1].split("- name:")[0]
     assert "secrets.MLFLOW_TRACKING_URI" in step

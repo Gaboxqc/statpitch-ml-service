@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from statpitch.models import live, registry, release, tracking
+from statpitch.models import live, release, tracking, versions
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -32,7 +32,7 @@ def _script(name: str):
     return module
 
 
-def _entry(version: str, **overrides) -> registry.Entry:
+def _entry(version: str, **overrides) -> versions.Entry:
     base = dict(
         version=version, created_at="2026-12-27T00:00:00+00:00", git_sha="abc123",
         git_dirty=False, train_seasons=["2021-2022", "2022-2023"],
@@ -45,11 +45,11 @@ def _entry(version: str, **overrides) -> registry.Entry:
         metrics={"walk_forward": {"mean_log_loss": 0.97, "std_log_loss": 0.01}},
         notes="retrain.yml",
     )
-    return registry.Entry(**{**base, **overrides})
+    return versions.Entry(**{**base, **overrides})
 
 
-def _decision(promote: bool) -> registry.GateDecision:
-    return registry.GateDecision(
+def _decision(promote: bool) -> versions.GateDecision:
+    return versions.GateDecision(
         promote=promote, reason="0.02 worse", candidate=NEW, incumbent=OLD
     )
 
@@ -69,15 +69,10 @@ def client(tmp_path, monkeypatch):
 def models(client, monkeypatch):
     """One model, live in both places. GitHub has files for it and the next one."""
     monkeypatch.setattr(release, "published", lambda: dict(PAGES))
-    store = registry.Registry.load(live.path().parent)
-    store.add(_entry(OLD))
-    store.promote(OLD)
-    store.save()
     live.write(OLD)
     tracking.connect()
     tracking.log_run(_entry(OLD))
     tracking.move_live(OLD, PAGES[OLD])
-    return store
 
 
 def _promote(monkeypatch, *argv) -> int:
@@ -123,8 +118,8 @@ def retrain(models, monkeypatch):
         monkeypatch.setattr(train.store, "load", lambda name: None)
         monkeypatch.setattr(train.fb, "feature_columns", lambda frame: ["elo_diff"])
         monkeypatch.setattr(train, "_input_checksums", lambda: {"a": "b"})
-        monkeypatch.setattr(train.registry, "git_sha", lambda: ("b" * 40, False))
-        monkeypatch.setattr(train.registry, "version_for", lambda sha: NEW)
+        monkeypatch.setattr(train.versions, "git_sha", lambda: ("b" * 40, False))
+        monkeypatch.setattr(train.versions, "version_for", lambda sha: NEW)
         monkeypatch.setattr("sys.argv", ["train.py", "--gate"])
         return train.main()
 
@@ -150,7 +145,6 @@ def test_a_better_model_goes_live_in_the_file_first_and_in_mlflow_last(
 ):
     assert retrain.run(penalty=-0.05) == 0
     assert live.read().version == NEW
-    assert registry.Registry.load(live.path().parent).promoted.version == NEW
     assert client.get_run(tracking.run_of(NEW)).data.tags["gate"] == "passed"
     assert tracking.live_version() == OLD, "the label moved before the push"
 
@@ -160,16 +154,14 @@ def test_a_better_model_goes_live_in_the_file_first_and_in_mlflow_last(
     assert (listed.source, listed.tags["model_file"]) == (PAGES[NEW], "release")
 
 
-def test_the_live_models_recipe_comes_from_mlflow(retrain, models):
-    models.get(OLD).params["max_depth"] = 99
-    models.save()
+def test_the_live_models_recipe_comes_from_mlflow(retrain):
     retrain.run(penalty=0)
     old = _entry(OLD)
     assert retrain.recipes[1] == (old.feature_columns, old.params, old.linear)
 
 
 def test_an_entry_reads_back_as_it_was_recorded(models):
-    want = _entry(OLD, promoted=True)
+    want = _entry(OLD)
     got = tracking.live_entry()
     assert got == want
     assert [type(v) for v in got.params.values()] == [
@@ -224,6 +216,15 @@ def test_the_live_run_is_never_replaced(models):
     assert tracking.run_of(OLD) == run
 
 
+def test_a_model_that_was_live_before_is_never_replaced(newer):
+    """Saved predictions carry its name, and GitHub has its file."""
+    run = tracking.run_of(OLD)
+    with pytest.raises(tracking.TrackingError, match="has a model file already"):
+        tracking.record(_entry(OLD), _decision(True))
+    assert tracking.run_of(OLD) == run
+    assert len(_listed(OLD)) == 1
+
+
 def test_nothing_goes_live_when_mlflow_fails(models, monkeypatch):
     def fail(*args):
         raise ConnectionError("lost the database")
@@ -231,7 +232,7 @@ def test_nothing_goes_live_when_mlflow_fails(models, monkeypatch):
     monkeypatch.setattr(tracking, "record", fail)
     before = live.path().read_bytes()
     with pytest.raises(ConnectionError):
-        _script("train")._register(models, _entry(NEW), _decision(True), tracked=True)
+        _script("train")._record(_entry(NEW), _decision(True), tracked=True)
     assert live.path().read_bytes() == before
 
 
@@ -239,14 +240,32 @@ def test_a_failed_upload_stops_the_job(models, monkeypatch):
     def fail(*args, **kwargs):
         raise release.ReleaseError("upload failed")
 
-    models.add(_entry(NEW))
-    models.save()
+    _entry(NEW).save(live.path().parent / NEW)
     live.write(NEW)
-    (live.path().parent / NEW).mkdir()
     monkeypatch.setattr(release, "publish", fail)
     monkeypatch.setattr("sys.argv", ["publish_model.py"])
     with pytest.raises(release.ReleaseError):
         _script("publish_model").main()
+
+
+def test_the_release_describes_the_model_from_its_own_record(models, monkeypatch):
+    sent = {}
+    monkeypatch.setattr(release, "publish", lambda version, notes: sent.update({version: notes}))
+    _entry(NEW).save(live.path().parent / NEW)
+    live.write(NEW)
+    monkeypatch.setattr("sys.argv", ["publish_model.py"])
+    assert _script("publish_model").main() == 0
+    assert "1000 rows, 2 features" in sent[NEW]
+    assert "0.9700 ± 0.0100" in sent[NEW]
+    assert '"season/matches_clean.parquet": "f00d"' in sent[NEW]
+
+
+def test_a_model_without_its_record_is_not_published(models, monkeypatch):
+    monkeypatch.setattr(release, "published", lambda: {})
+    monkeypatch.setattr(release, "publish", lambda *a, **k: pytest.fail("uploaded"))
+    (live.path().parent / OLD).mkdir()
+    monkeypatch.setattr("sys.argv", ["publish_model.py"])
+    assert _script("publish_model").main() == 1
 
 
 def test_nothing_is_uploaded_after_a_refusal(models, monkeypatch):
@@ -260,19 +279,14 @@ def test_nothing_is_uploaded_after_a_refusal(models, monkeypatch):
 @pytest.fixture
 def newer(models):
     """A second model has been promoted since."""
-    models.add(_entry(NEW))
-    models.promote(NEW)
-    models.save()
     tracking.record(_entry(NEW), _decision(True))
     live.write(NEW)
     tracking.move_live(NEW, PAGES[NEW])
-    return models
 
 
 def test_going_back_to_an_earlier_model(newer, client, monkeypatch):
     assert _promote(monkeypatch, OLD) == 0
     assert live.read().version == OLD
-    assert registry.Registry.load(live.path().parent).promoted.version == OLD
     assert tracking.live_version() == NEW, "the label moved before the push"
 
     assert _promote(monkeypatch, "--label") == 0
@@ -291,18 +305,18 @@ def test_it_repairs_a_label_left_behind(newer, monkeypatch):
 
 @pytest.mark.parametrize(
     ("why", "message"),
-    [("unknown", "no registered model"), ("no file", "has no model file"),
+    [("unknown", "has no model file"), ("no file", "has no model file"),
      ("no run", "0 finished runs")],
 )
 def test_a_model_that_could_not_work_is_refused(newer, client, monkeypatch, caplog, why, message):
-    before = live.path().read_bytes(), newer.path.read_bytes()
+    before = live.path().read_bytes()
     if why == "no file":
         monkeypatch.setattr(release, "published", lambda: {NEW: PAGES[NEW]})
     if why == "no run":
         client.delete_run(tracking.run_of(OLD))
     assert _promote(monkeypatch, "goals-typo" if why == "unknown" else OLD) == 1
     assert message in caplog.text
-    assert (live.path().read_bytes(), newer.path.read_bytes()) == before
+    assert live.path().read_bytes() == before
 
 
 # --- the daily predictions ------------------------------------------------------
@@ -368,14 +382,20 @@ def test_a_broken_file_can_be_repaired_and_a_repeat_keeps_the_date(tmp_path, mon
 
 # --- the repository -------------------------------------------------------------
 
-def test_the_committed_file_names_the_registrys_live_model():
-    """They are pushed in one commit. This goes with the registry (task 10)."""
-    assert live.read().version == registry.Registry.load(ROOT / "models").promoted.version
+def test_nothing_refers_to_the_old_registry():
+    """`git add` fails on a missing file, so one leftover name would stop a job."""
+    folders = [WORKFLOWS, ROOT / "scripts", ROOT / "src", ROOT / "ops"]
+    files = [f for folder in folders for f in folder.rglob("*") if f.suffix in
+             {".py", ".yml", ".mjs", ".toml"}]
+    assert len(files) > 50
+    found = [str(f.relative_to(ROOT)) for f in files
+             if re.search(r"registry\.json|move_registry", f.read_text(encoding="utf-8"))]
+    assert found == []
 
 
 def test_new_versions_are_called_statpitch():
     day = datetime(2027, 1, 1, tzinfo=UTC)
-    assert registry.version_for("0123456789", now=day) == "statpitch-20270101-01234567"
+    assert versions.version_for("0123456789", now=day) == "statpitch-20270101-01234567"
 
 
 def test_model_files_of_both_names_stay_out_of_git():

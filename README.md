@@ -63,7 +63,7 @@ src/statpitch/
     goals.py           Boosted trees blended with the regression; the goal model
     snapshot.py        The ratings in a form the API can carry without xgboost
     training.py        Walk-forward validation, paired and against the market
-    registry.py        Every trained artifact, and the promotion gate
+    versions.py        What each trained model records, and the promotion gate
     tracking.py        Training runs, model versions and the live label in MLflow
     live.py            models/live.json: the live model, readable without MLflow
     calibration.py     Reliability curves and ECE (FR-16b)
@@ -150,11 +150,10 @@ Without a copy of this repo, leave out `--env-file .env` and set
 Then go to http://127.0.0.1:5000/#/experiments/1/runs. Opening `goal-model` from
 the home page lands on MLflow's page for AI chat apps instead, which looks empty.
 
-The versions trained before MLflow were copied by the "Move models to MLflow" job,
-which can be run again at any time from the Actions tab. It lists every version in
-`models/registry.json` as a version of the MLflow model `goal-model`, puts the label
-`live` on the one being served, and fails if anything in MLflow differs from the
-registry.
+Each model that went live also carries its record in its release file, as
+`training.json`. If the database were ever lost, those files would still say how
+every published model was trained. Models published before that existed don't have
+that file; their records are in Git history (`git show 62666f2:models/registry.json`).
 
 ### Which model is live
 

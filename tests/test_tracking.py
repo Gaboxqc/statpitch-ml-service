@@ -12,13 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from statpitch.models import live, registry, tracking
+from statpitch.models import live, tracking, versions
 
 SECRET = "hunter2"
 
 
-def _entry(version: str = "goals-2") -> registry.Entry:
-    return registry.Entry(
+def _entry(version: str = "goals-2") -> versions.Entry:
+    return versions.Entry(
         version=version,
         created_at="2026-12-27T00:00:00+00:00",
         git_sha="abc123",
@@ -49,8 +49,8 @@ def _entry(version: str = "goals-2") -> registry.Entry:
     )
 
 
-def _decision(promote: bool) -> registry.GateDecision:
-    return registry.GateDecision(
+def _decision(promote: bool) -> versions.GateDecision:
+    return versions.GateDecision(
         promote=promote, reason="0.02 worse than goals-1",
         candidate="goals-2", incumbent="goals-1",
     )
@@ -176,28 +176,21 @@ def test_a_dry_run_never_opens_the_database(train, monkeypatch, client):
 @pytest.mark.parametrize("promote", [True, False])
 def test_the_gate_verdict_is_recorded_either_way(train, client, tmp_path, promote):
     tracking.connect()
-    models = registry.Registry.load(tmp_path)
-    models.add(_entry("goals-1"))
-    models.promote("goals-1")
-    train._register(models, _entry(), _decision(promote), tracked=True)
+    train._record(_entry(), _decision(promote), tracked=True)
 
     (run,) = _runs(client)
     assert run.data.tags["gate"] == ("passed" if promote else "refused")
     assert run.data.tags["gate_reason"] == "0.02 worse than goals-1"
-    saved = registry.Registry.load(tmp_path)
-    assert [e.version for e in saved.entries] == ["goals-1", "goals-2"]
-    assert saved.promoted.version == ("goals-2" if promote else "goals-1")
+    assert versions.Entry.load(tmp_path / "goals-2") == _entry()
     assert live.path().exists() is promote
 
 
-def test_nothing_is_registered_when_mlflow_fails(train, tmp_path, monkeypatch):
+def test_nothing_is_kept_when_mlflow_fails(train, tmp_path, monkeypatch):
     def fail(*args):
         raise ConnectionError("lost the database")
 
     monkeypatch.setattr(tracking, "record", fail)
-    models = registry.Registry.load(tmp_path)
     with pytest.raises(ConnectionError):
-        train._register(models, _entry(), _decision(True), tracked=True)
-    assert models.entries == []
-    assert not (tmp_path / registry.REGISTRY_NAME).exists()
+        train._record(_entry(), _decision(True), tracked=True)
+    assert not (tmp_path / "goals-2").exists()
     assert not live.path().exists()

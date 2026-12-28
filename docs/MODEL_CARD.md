@@ -852,7 +852,7 @@ previous recipe refitted on the same folds, match by match, the improvement is
 0.0103 log-loss over 24,200 matches, ten standard errors.
 
 **The final test.** 2024/25 was reserved while all of this was decided, and scored
-once afterwards (`scripts/final_test.py`, `data/final_test_2024_2025.json`). The
+once afterwards ([the script](https://github.com/Gaboxqc/statpitch-ml-service/blob/62666f2767c92ea9b183c742bb32652ba406c3e2/scripts/final_test.py), `data/final_test_2024_2025.json`). The
 rules were committed before the run:
 
 | 2024/25, 2,692 league matches | log-loss | gap to closing line |

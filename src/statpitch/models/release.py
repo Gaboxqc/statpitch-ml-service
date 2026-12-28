@@ -1,11 +1,12 @@
 """Model artifacts as GitHub Release assets (Roadmap §10.1).
 
 Trained boosters are gitignored at ~1.7 MB a run, because a weekly retrain would
-add that to the repository every week. The registry entry — window, metrics,
-feature list, checksums, commit — is the durable record and *is* committed.
+add that to the repository every week. The record of how a model was trained —
+window, metrics, feature list, checksums, commit — is in MLflow and, as
+`training.json`, inside the published file.
 
-The consequence, until now, was that a fresh checkout had a registry describing
-artifacts nobody had. The weekly refresh worked around it by **retraining from
+The consequence, until now, was that a fresh checkout named a live model
+nobody had. The weekly refresh worked around it by **retraining from
 scratch every run**, ~2.5 minutes of runner time spent rebuilding a model that
 had not changed, purely to get the file back. This replaces that: the artifact is
 published once and downloaded when needed.
@@ -39,7 +40,7 @@ from statpitch import paths
 log = logging.getLogger(__name__)
 
 #: One release per artifact, tagged by its version. A version identifies exactly
-#: one model (`Registry.add` refuses to reuse one), so the tag inherits that
+#: one model (`tracking.record` refuses to reuse one), so the tag inherits that
 #: guarantee rather than needing its own.
 TAG_PREFIX = "model-"
 

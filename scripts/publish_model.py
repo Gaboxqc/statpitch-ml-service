@@ -1,16 +1,16 @@
-"""Publish a registered artifact as a GitHub Release asset (Roadmap §10.1).
+"""Publish a trained artifact as a GitHub Release asset (Roadmap §10.1).
 
     python scripts/publish_model.py                 # the live model
     python scripts/publish_model.py goals-2026...   # a specific version
 
-Boosters are gitignored at ~1.7 MB a run, so a fresh checkout has a registry
-describing artifacts nobody has. Publishing closes that gap: the weekly refresh
+Boosters are gitignored at ~1.7 MB a run, so a fresh checkout names a live
+model it does not have. Publishing closes that gap: the weekly refresh
 downloads the model instead of spending 2.5 minutes retraining one that has not
 changed.
 
-Only registered versions can be published. An artifact with no registry entry has
-no recorded training window, metrics or input checksums, and a release asset
-without those is a binary nobody can interpret later.
+Only a model with its training record (`training.json`, written by train.py) can be
+published. Without a training window, metrics and input checksums, a release asset
+is a binary nobody can interpret later. The record is part of the uploaded file.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import json
 import logging
 
 from statpitch import paths
-from statpitch.models import live, registry, release
+from statpitch.models import live, release, versions
 
 log = logging.getLogger("publish")
 
@@ -31,12 +31,17 @@ def main() -> int:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    store = registry.Registry.load(paths.models_dir())
-    entry = store.get(args.version or live.read().version)
-    if not (paths.models_dir() / entry.version).is_dir() and entry.version in release.published():
-        # A retrain that refused its candidate: the live model did not change.
-        log.info("%s was published already", entry.version)
-        return 0
+    version = args.version or live.read().version
+    directory = paths.models_dir() / version
+    if not (directory / versions.RECORD).exists():
+        if version in release.published():
+            # A retrain that refused its candidate: the live model did not change.
+            log.info("%s was published already", version)
+            return 0
+        log.error("%s has no %s, so nobody could tell how it was trained",
+                  directory, versions.RECORD)
+        return 1
+    entry = versions.Entry.load(directory)
 
     if entry.git_dirty:
         # Not refused: a run that produced numbers is worth keeping. But a

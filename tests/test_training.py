@@ -1,4 +1,4 @@
-"""Training, persistence and the registry (Roadmap §1).
+"""Training, persistence and the training record (Roadmap §1).
 
 Three claims are load-bearing enough to need a test rather than a docstring.
 
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from statpitch.models import registry, training
+from statpitch.models import training, versions
 from statpitch.models.goals import GoalModel
 
 FEATURES = ["elo_diff", "form_diff_5", "rest_diff"]
@@ -219,9 +219,9 @@ def test_saving_an_unfitted_model_raises(tmp_path):
         GoalModel(feature_columns=FEATURES).save(tmp_path / "artifact")
 
 
-# --- registry -----------------------------------------------------------------
+# --- the training record -------------------------------------------------------
 
-def _entry(version: str, **overrides) -> registry.Entry:
+def _entry(version: str, **overrides) -> versions.Entry:
     base = {
         "version": version,
         "created_at": "2026-08-13T00:00:00+00:00",
@@ -238,74 +238,33 @@ def _entry(version: str, **overrides) -> registry.Entry:
         "input_checksums": {"features.parquet": "deadbeef"},
         "metrics": {"walk_forward": {"mean_log_loss": 0.99}},
     }
-    return registry.Entry(**{**base, **overrides})
+    return versions.Entry(**{**base, **overrides})
 
 
-def test_registry_round_trips(tmp_path):
-    store = registry.Registry.load(tmp_path)
-    store.add(_entry("goals-1"))
-    store.save()
-
-    reloaded = registry.Registry.load(tmp_path)
-    assert [e.version for e in reloaded.entries] == ["goals-1"]
-    assert reloaded.get("goals-1").train_seasons == list(SEASONS)
-
-
-def test_a_version_identifies_one_artifact(tmp_path):
-    store = registry.Registry.load(tmp_path)
-    store.add(_entry("goals-1"))
-    with pytest.raises(registry.RegistryError, match="already registered"):
-        store.add(_entry("goals-1"))
-
-
-def test_registering_does_not_promote(tmp_path):
-    """Roadmap §11.2: promoting whatever was just built ships regressions."""
-    store = registry.Registry.load(tmp_path)
-    store.add(_entry("goals-1"))
-    assert store.promoted is None
-
-
-def test_promotion_is_exclusive(tmp_path):
-    store = registry.Registry.load(tmp_path)
-    store.add(_entry("goals-1"))
-    store.add(_entry("goals-2"))
-    store.promote("goals-1")
-    store.promote("goals-2")
-    assert [e.version for e in store.entries if e.promoted] == ["goals-2"]
-
-
-def test_promoting_an_unknown_version_raises(tmp_path):
-    store = registry.Registry.load(tmp_path)
-    store.add(_entry("goals-1"))
-    with pytest.raises(registry.RegistryError, match="no registered model"):
-        store.promote("goals-nope")
-
-
-def test_registry_refuses_a_schema_it_cannot_read(tmp_path):
-    (tmp_path / registry.REGISTRY_NAME).write_text(
-        json.dumps({"schema": 99, "entries": []}), encoding="utf-8"
-    )
-    with pytest.raises(registry.RegistryError, match="schema"):
-        registry.Registry.load(tmp_path)
+def test_the_record_travels_with_the_model_files(tmp_path):
+    entry = _entry("goals-1")
+    entry.save(tmp_path / "goals-1")
+    assert (tmp_path / "goals-1" / "training.json").exists()
+    assert versions.Entry.load(tmp_path / "goals-1") == entry
 
 
 # --- feature verification -----------------------------------------------------
 
 def test_verify_features_accepts_an_exact_match():
-    registry.verify_features(FEATURES, list(FEATURES))
+    versions.verify_features(FEATURES, list(FEATURES))
 
 
 def test_verify_features_rejects_a_missing_column():
-    with pytest.raises(registry.RegistryError, match="missing"):
-        registry.verify_features(FEATURES, FEATURES[:-1])
+    with pytest.raises(versions.VersionError, match="missing"):
+        versions.verify_features(FEATURES, FEATURES[:-1])
 
 
 def test_verify_features_rejects_an_extra_column():
     """The quiet one: an extra column does not raise anywhere else."""
-    with pytest.raises(registry.RegistryError, match="unexpected"):
-        registry.verify_features(FEATURES, [*FEATURES, "surprise"])
+    with pytest.raises(versions.VersionError, match="unexpected"):
+        versions.verify_features(FEATURES, [*FEATURES, "surprise"])
 
 
 def test_verify_features_rejects_a_reordering():
-    with pytest.raises(registry.RegistryError, match="order"):
-        registry.verify_features(FEATURES, list(reversed(FEATURES)))
+    with pytest.raises(versions.VersionError, match="order"):
+        versions.verify_features(FEATURES, list(reversed(FEATURES)))

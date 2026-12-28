@@ -14,7 +14,7 @@ smaller than the disagreement between seasons is not a difference — which is w
 
 from __future__ import annotations
 
-from statpitch.models import registry
+from statpitch.models import live, versions
 
 
 def _entry(version: str, mean: float | None = 0.99, std: float = 0.02, **overrides):
@@ -37,22 +37,22 @@ def _entry(version: str, mean: float | None = 0.99, std: float = 0.02, **overrid
         "input_checksums": {},
         "metrics": metrics,
     }
-    return registry.Entry(**{**base, **overrides})
+    return versions.Entry(**{**base, **overrides})
 
 
 def test_the_first_scored_artifact_is_promoted():
-    decision = registry.gate(_entry("goals-1"), None)
+    decision = versions.gate(_entry("goals-1"), None)
     assert decision.promote
     assert "no incumbent" in decision.reason
 
 
 def test_a_clearly_better_candidate_is_promoted():
-    decision = registry.gate(_entry("goals-2", mean=0.95), _entry("goals-1", mean=0.99))
+    decision = versions.gate(_entry("goals-2", mean=0.95), _entry("goals-1", mean=0.99))
     assert decision.promote
 
 
 def test_a_clearly_worse_candidate_is_refused():
-    decision = registry.gate(_entry("goals-2", mean=1.10), _entry("goals-1", mean=0.99))
+    decision = versions.gate(_entry("goals-2", mean=1.10), _entry("goals-1", mean=0.99))
     assert not decision.promote
     assert "worse" in decision.reason
 
@@ -60,17 +60,17 @@ def test_a_clearly_worse_candidate_is_refused():
 def test_a_candidate_worse_only_within_fold_noise_is_promoted():
     """Not worse, rather than better — otherwise the loop chases lucky splits."""
     incumbent = _entry("goals-1", mean=0.9900, std=0.0200)
-    decision = registry.gate(_entry("goals-2", mean=0.9950), incumbent)
+    decision = versions.gate(_entry("goals-2", mean=0.9950), incumbent)
     assert decision.promote
     assert decision.noise == 0.0200
 
 
 def test_the_margin_is_the_incumbents_own_spread():
     """A model with stable folds gets a tighter bar than one with noisy folds."""
-    noisy = registry.gate(
+    noisy = versions.gate(
         _entry("c", mean=1.00), _entry("i", mean=0.99, std=0.05)
     )
-    stable = registry.gate(
+    stable = versions.gate(
         _entry("c", mean=1.00), _entry("i", mean=0.99, std=0.001)
     )
     assert noisy.promote
@@ -80,20 +80,20 @@ def test_the_margin_is_the_incumbents_own_spread():
 def test_a_candidate_that_saw_the_holdout_is_refused_outright():
     """NFR-10. No score can rescue this, so the score is never consulted."""
     candidate = _entry("goals-2", mean=0.5, holdout_touched=True)
-    decision = registry.gate(candidate, _entry("goals-1"))
+    decision = versions.gate(candidate, _entry("goals-1"))
     assert not decision.promote
     assert "holdout" in decision.reason
 
 
 def test_an_unscored_candidate_is_refused():
-    decision = registry.gate(_entry("goals-2", mean=None), _entry("goals-1"))
+    decision = versions.gate(_entry("goals-2", mean=None), _entry("goals-1"))
     assert not decision.promote
     assert "no walk-forward score" in decision.reason
 
 
 def test_an_unscored_incumbent_blocks_automatic_promotion():
     """Nothing to compare against is not the same as passing the comparison."""
-    decision = registry.gate(_entry("goals-2"), _entry("goals-1", mean=None))
+    decision = versions.gate(_entry("goals-2"), _entry("goals-1", mean=None))
     assert not decision.promote
     assert "nothing to compare" in decision.reason
 
@@ -101,7 +101,7 @@ def test_an_unscored_incumbent_blocks_automatic_promotion():
 def test_the_reason_is_recorded_whether_or_not_it_promotes():
     """A refusal must be readable months later without rerunning it."""
     for candidate_mean in (0.90, 1.20):
-        decision = registry.gate(
+        decision = versions.gate(
             _entry("c", mean=candidate_mean), _entry("i", mean=0.99)
         )
         assert decision.reason
@@ -109,15 +109,17 @@ def test_the_reason_is_recorded_whether_or_not_it_promotes():
         assert decision.incumbent_log_loss == 0.99
 
 
-def test_gate_decides_but_does_not_promote():
+def test_gate_decides_but_does_not_promote(tmp_path, monkeypatch):
     """Deciding and doing are separate, so a caller can log a refusal and stop."""
-    incumbent = _entry("goals-1", promoted=True)
+    monkeypatch.setenv("STATPITCH_MODELS", str(tmp_path))
+    incumbent = _entry("goals-1")
     candidate = _entry("goals-2", mean=0.5)
-    decision = registry.gate(candidate, incumbent)
+    before = candidate.as_dict(), incumbent.as_dict()
+    decision = versions.gate(candidate, incumbent)
     assert decision.promote
     # Nothing moved: the gate reports, the caller acts.
-    assert candidate.promoted is False
-    assert incumbent.promoted is True
+    assert (candidate.as_dict(), incumbent.as_dict()) == before
+    assert not live.path().exists()
 
 
 # --- the paired comparison ----------------------------------------------------
@@ -132,14 +134,14 @@ def _paired(improvement: float, error: float = 0.001) -> dict[str, float]:
 def test_the_paired_result_overrules_the_published_means():
     """The means come from different matches; the paired result does not."""
     better_looking, incumbent = _entry("goals-2", mean=0.90), _entry("goals-1", mean=0.99)
-    assert not registry.gate(better_looking, incumbent, paired=_paired(-0.005)).promote
+    assert not versions.gate(better_looking, incumbent, paired=_paired(-0.005)).promote
     worse_looking = _entry("goals-3", mean=1.10)
-    assert registry.gate(worse_looking, incumbent, paired=_paired(0.005)).promote
+    assert versions.gate(worse_looking, incumbent, paired=_paired(0.005)).promote
 
 
 def test_a_loss_inside_the_old_tolerance_is_now_refused():
     """Fold spread let through anything up to 0.018 worse."""
-    decision = registry.gate(
+    decision = versions.gate(
         _entry("goals-2", mean=0.995), _entry("goals-1"), paired=_paired(-0.005)
     )
     assert not decision.promote
@@ -147,6 +149,6 @@ def test_a_loss_inside_the_old_tolerance_is_now_refused():
 
 
 def test_a_statistical_tie_is_promoted_for_its_fresher_data():
-    assert registry.gate(
+    assert versions.gate(
         _entry("goals-2"), _entry("goals-1"), paired=_paired(-0.0005)
     ).promote

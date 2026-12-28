@@ -77,6 +77,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -m statpitch.ops.jobs refresh_fixtures
 
+      # Straight before the commit, which has to reach GitHub before kickoff. The
+      # match times it asks for cost no credits.
+      - name: Save the coming predictions
+        env:
+          STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
+        run: python scripts/save_predictions.py
+
       - name: Commit what changed
         run: |
           set -euo pipefail
@@ -90,10 +97,14 @@ jobs:
             data/processed/fixture_odds_map.json data/processed/fixture_club_elo_map.json \
             data/processed/card.parquet
           git add -A data/processed/rating_snapshot.json 2>/dev/null || true
+          # Absent until the first prediction is saved.
+          mkdir -p data/live/predictions
+          git add data/live/predictions
           if git diff --cached --quiet; then
             echo "results and artifacts unchanged; nothing to commit"
             exit 0
           fi
+          python scripts/check_append_only.py --uncommitted
           git commit -m "retrain: $(date -u +%Y-%m-%d)"
           for attempt in 1 2 3; do
             if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push; then

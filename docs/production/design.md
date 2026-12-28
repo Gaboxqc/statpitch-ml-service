@@ -113,8 +113,8 @@ Today the settled bets and results are for Pro accounts only.
 
 **Closing price source:** football-data.co.uk for the leagues, as now. For cups, the last Pinnacle price saved within 3 hours of kickoff. If there is none, the pick settles without a closing-price result.
 
-**gabox-api, one additive migration**
-- new table `statpitch_performance`: competition, model version, evidence, matches, model and market log loss, Brier, picks, average gain over closing price, margin of error, updated at
+**gabox-api, additive migrations, each with the task that needs it**
+- new table `statpitch_performance` (task 14): scope and key (the total, a competition or a model version), matches, model and market log loss, Brier, gap to the market, margin of error, minimum reached, updated at. The pick results and evidence join it once task 16 defines them.
 - `statpitch_selection.evidence` and `statpitch_fixture.explanation_text`, both nullable
 
 ## 5. API contracts

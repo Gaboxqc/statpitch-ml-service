@@ -12,8 +12,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from statpitch.data import performance, scores
 from statpitch.data import saved_predictions as sp
-from statpitch.data import scores
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -171,7 +171,7 @@ def test_closing_odds_that_arrive_later_add_a_line():
     first = score(odds=pd.DataFrame()).records
     second = score(scored=first).records
     assert second[0]["market_log_loss"] == 0.606136
-    assert scores.current(first + second) == second
+    assert performance.current(first + second) == second
 
 
 def test_a_revised_closing_price_changes_nothing():
@@ -188,7 +188,7 @@ def test_a_corrected_result_adds_a_line_and_the_last_one_counts():
     first = score().records
     second = score(matches=result(2, 2), scored=first).records
     assert [r["result"] for r in second] == ["draw"]
-    assert scores.current(first + second) == second
+    assert performance.current(first + second) == second
 
 
 def test_a_kickoff_corrected_to_before_the_prediction_takes_the_score_back():
@@ -196,7 +196,7 @@ def test_a_kickoff_corrected_to_before_the_prediction_takes_the_score_back():
     early = result(kickoff_local="08:00")
     second = score(matches=early, scored=first).records
     assert second[0]["withdrawn"] is True
-    assert scores.current(first + second) == []
+    assert performance.current(first + second) == []
     assert score(matches=early, scored=first + second).records == []
     assert len(score(scored=first + second).records) == 1
 

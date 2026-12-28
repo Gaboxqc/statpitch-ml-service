@@ -35,13 +35,14 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from statpitch import __version__, decision_config, paths, taxonomy
+from statpitch.data import performance as pf
 from statpitch.decision import clv_tracker as clv
 from statpitch.decision.market_engine import MarketFamily
 from statpitch.models import bracket as bk
@@ -74,6 +75,7 @@ async def lifespan(_: FastAPI):
     never the thing that pays for loading the model.
     """
     predictor()
+    track_record()
     log.info("statpitch: artifacts loaded, ready to serve")
     yield
     _state.clear()
@@ -100,6 +102,20 @@ def ledger() -> clv.BetLedger:
     if "ledger" not in _state:
         _state["ledger"] = clv.BetLedger(paths.bet_ledger_file())
     return _state["ledger"]
+
+
+def track_record() -> pf.TrackRecord | None:
+    """Scored predictions, or None when their files can't be read.
+
+    Caught because a damaged record must not stop the API from predicting.
+    """
+    if "track_record" not in _state:
+        try:
+            _state["track_record"] = pf.TrackRecord.load()
+        except Exception:  # noqa: BLE001 — reported by /performance as a 503
+            log.exception("statpitch: the saved scores can't be read")
+            _state["track_record"] = None
+    return _state["track_record"]
 
 
 # --- schemas ------------------------------------------------------------------
@@ -154,6 +170,47 @@ class PredictionResponse(contract.OpenModel):
     config_version: str
     schema_version: int
     generated_at: str
+
+
+class PerformanceQuery(BaseModel):
+    """`extra="forbid"`: a misspelled filter would otherwise be ignored, and the
+    grand total read as if it were one league's."""
+
+    model_config = ConfigDict(extra="forbid", protected_namespaces=())
+
+    competition_id: str | None = Field(None, min_length=1, max_length=40)
+    model_version: str | None = Field(
+        None, min_length=1, max_length=80, description="The model that made the predictions"
+    )
+
+
+class PerformanceTotals(contract.OpenModel):
+    matches: int
+    log_loss: float | None
+    brier: float | None
+    matches_with_odds: int
+    market_log_loss: float | None
+    #: Model minus market on the same matches, so above 0 the model is worse.
+    gap: float | None
+    #: Two standard errors of `gap`.
+    gap_margin: float | None
+    minimum_reached: bool
+
+
+class CompetitionTotals(PerformanceTotals):
+    competition_id: str
+
+
+class ModelVersionTotals(PerformanceTotals):
+    model_version: str
+
+
+class PerformanceResponse(contract.OpenModel):
+    filters: dict[str, str | None]
+    minimum_matches: int
+    total: PerformanceTotals
+    by_competition: list[CompetitionTotals]
+    by_model_version: list[ModelVersionTotals]
 
 
 # --- helpers ------------------------------------------------------------------
@@ -1224,6 +1281,32 @@ def card_assessments(
         ),
         "card_generated_at": artifacts.card_generated_at,
         "disclaimer": DISCLAIMER,
+        **provenance(),
+    }
+
+
+@app.get("/performance", response_model=PerformanceResponse)
+def performance(query: Annotated[PerformanceQuery, Query()]) -> dict:
+    """How predictions saved before kickoff did, next to the closing odds (R2).
+
+    Totals only. The filters are echoed under `filters` because the top-level
+    `model_version` names this API's own formula, as on every other route.
+    """
+    if query.competition_id is not None:
+        _competition_or_404(query.competition_id)
+    record = track_record()
+    if record is None:
+        # Not zeros: "nothing scored yet" and "can't be read" are different answers.
+        raise HTTPException(status_code=503, detail="the saved scores can't be read")
+    if query.model_version is not None and query.model_version not in record.versions:
+        raise HTTPException(
+            status_code=404,
+            detail=f"no prediction was saved by model version '{query.model_version}'",
+        )
+    return {
+        "filters": query.model_dump(),
+        "minimum_matches": pf.MINIMUM_MATCHES,
+        **record.summary(query.competition_id, query.model_version),
         **provenance(),
     }
 

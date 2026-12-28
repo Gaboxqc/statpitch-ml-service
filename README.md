@@ -92,7 +92,8 @@ data/
   processed/live_odds.parquet  Append-only capture log of pre-match prices
   processed/card.parquet       Graded selections; empty slate, computed reason
   live/predictions/    Predictions saved before kickoff; lines are only ever added
-  live/scores/         How each did after the match, next to the closing odds; same rule
+  live/scores/         How each did after the match, next to the closing odds; same rule.
+                       `GET /performance` serves the totals
   live/closing_odds/   Prices saved within 3 hours of kickoff; likewise
 docs/05_Gaps_and_Plan.md  The three blockers on bets, and the plan to clear them
 docs/MODEL_CARD.md     What was measured, what failed, and what it means

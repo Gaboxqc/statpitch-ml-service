@@ -34,7 +34,7 @@ Never paste a key or connection string in the chat.
   *Done when* the check passes in CI with no blanket ignores, and a deliberate type error fails it.
 - [x] **4. Dependency and secret scans** (all three repos). Adds `pip-audit`, `npm audit` and `gitleaks`. The website already has 28 known vulnerable packages, 7 of them among those it needs to run or build.
   *Done when* all three pass, and a planted fake key and a known-vulnerable package each fail CI on a test branch.
-- [ ] **5. Test what the scheduled jobs commit** (ML repo). Their commits don't start CI today, which is how `main` broke this week.
+- [x] **5. Test what the scheduled jobs commit** ([PR 64](https://github.com/Gaboxqc/statpitch-ml-service/pull/64)). Their commits didn't start CI, which is how `main` broke on 24 December.
   *Done when* CI runs by itself after a scheduled job has pushed.
 - [ ] **6. Save odds close to kickoff** (ML repo). The free timer starts the odds job.
   *Done when*, for three match days in a row, every match Pinnacle priced has a price saved within 3 hours of kickoff, and credit use is on course for under 500 a month.

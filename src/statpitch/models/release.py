@@ -113,7 +113,7 @@ def publish(version: str, *, notes: str = "") -> str:
         else:
             _run([
                 "gh", "release", "create", tag, str(archive),
-                "--title", f"Goal model {version}",
+                "--title", f"Model {version}",
                 "--notes", notes or f"Trained artifact {version}.",
             ])
             log.info("created release %s", tag)

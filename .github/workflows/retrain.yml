@@ -25,7 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      # The newest commit, not the one this run was started on: a queued or re-run
+      # job would otherwise train from a commit whose live model has been replaced.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
@@ -45,22 +49,25 @@ jobs:
 
       # --gate is what makes an unattended retrain safe. The incumbent's recipe is
       # refitted on the same folds and the two are compared match by match; the
-      # candidate is promoted only if it is not worse. A refusal is recorded with
-      # its reason rather than failing the run.
+      # candidate goes into models/live.json only if it is not worse. A refusal is
+      # recorded with its reason rather than failing the run.
       # Every run is recorded in MLflow first. If its database cannot be reached the
-      # job fails here and the live model stays.
+      # job fails here and the live model stays. It also stays if any step up to the
+      # push fails, because until then live.json has changed only on this runner.
       - name: Train and gate
         env:
           MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
         run: python scripts/train.py --gate --notes "retrain.yml $(date -u +%Y-%m-%d)"
 
-      # Publishing is what stops the next refresh having to retrain. Only the
-      # promoted model is published: an artifact the gate refused is recorded in
-      # the registry with its reason and does not need a binary to go with it.
-      - name: Publish the promoted artifact
+      # Publishing is what stops the next refresh having to retrain. Only the live
+      # model is published: one that the gate refused is recorded with its reason
+      # and needs no file. After a refusal the live model has its release already
+      # and this does nothing. An error stops the job, because the daily
+      # predictions could not download a live model without a release.
+      - name: Publish the live model
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/publish_model.py || echo "nothing promoted; skipping publish"
+        run: python scripts/publish_model.py
 
       # Predictions are rebuilt here rather than waiting for the weekly refresh,
       # because a promoted model that nothing has predicted with leaves the
@@ -77,7 +84,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Everything the steps above write: refresh_fixtures also captures odds
           # and rebuilds the card, and those used to be thrown away here.
-          git add models/registry.json data/processed/season \
+          git add models/live.json models/registry.json data/processed/season \
             data/processed/fixtures.parquet data/processed/predictions.parquet \
             data/processed/explanations.parquet data/processed/live_odds.parquet \
             data/processed/fixture_odds_map.json data/processed/fixture_club_elo_map.json \
@@ -97,3 +104,11 @@ jobs:
           done
           echo "could not push after 3 attempts" >&2
           exit 1
+
+      # Last, so that MLflow never calls a model live that did not reach `main`. If
+      # this fails, the next retrain stops and asks for the "Promote a model" job.
+      - name: Move the live label in MLflow
+        env:
+          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/promote_model.py --label

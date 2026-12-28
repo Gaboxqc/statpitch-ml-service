@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from statpitch.models import registry, tracking
+from statpitch.models import live, registry, tracking
 
 SECRET = "hunter2"
 
@@ -66,7 +66,9 @@ def client(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def train():
+def train(tmp_path, monkeypatch):
+    # Promoting writes live.json, which must not be the repository's own.
+    monkeypatch.setenv("STATPITCH_MODELS", str(tmp_path))
     path = Path(__file__).resolve().parents[1] / "scripts" / "train.py"
     spec = importlib.util.spec_from_file_location("train_script", path)
     module = importlib.util.module_from_spec(spec)
@@ -185,15 +187,17 @@ def test_the_gate_verdict_is_recorded_either_way(train, client, tmp_path, promot
     saved = registry.Registry.load(tmp_path)
     assert [e.version for e in saved.entries] == ["goals-1", "goals-2"]
     assert saved.promoted.version == ("goals-2" if promote else "goals-1")
+    assert live.path().exists() is promote
 
 
 def test_nothing_is_registered_when_mlflow_fails(train, tmp_path, monkeypatch):
     def fail(*args):
         raise ConnectionError("lost the database")
 
-    monkeypatch.setattr(tracking, "log_run", fail)
+    monkeypatch.setattr(tracking, "record", fail)
     models = registry.Registry.load(tmp_path)
     with pytest.raises(ConnectionError):
         train._register(models, _entry(), _decision(True), tracked=True)
     assert models.entries == []
     assert not (tmp_path / registry.REGISTRY_NAME).exists()
+    assert not live.path().exists()

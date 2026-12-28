@@ -16,6 +16,7 @@ on:
       - Closing odds
       - Fetch Club Elo
       - Flag card
+      - Promote a model
       - Refresh fixtures
       - Refresh results
       - Retrain

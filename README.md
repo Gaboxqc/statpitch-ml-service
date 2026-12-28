@@ -64,7 +64,8 @@ src/statpitch/
     snapshot.py        The ratings in a form the API can carry without xgboost
     training.py        Walk-forward validation, paired and against the market
     registry.py        Every trained artifact, and the promotion gate
-    tracking.py        Each training run recorded in MLflow
+    tracking.py        Training runs, model versions and the live label in MLflow
+    live.py            models/live.json: the live model, readable without MLflow
     calibration.py     Reliability curves and ECE (FR-16b)
     entrant_prior.py   Entry-round Elo prior for unrated cup clubs (FR-9)
     knockout.py        Extra time and shootouts, measured not assumed (FR-8, FR-7)
@@ -124,7 +125,7 @@ Add `--dry-run` to parse and report without writing, or `--force` to re-download
 rather than reuse the cache. Re-running over cached files is how a parser change
 is picked up — `odds_bfe` was added that way.
 
-Train, and see how it compares with the promoted model and the closing line
+Train, and see how it compares with the closing line
 (about two minutes; `--dry-run` writes nothing):
 
 ```bash
@@ -153,8 +154,24 @@ The versions trained before MLflow were copied by the "Move models to MLflow" jo
 which can be run again at any time from the Actions tab. It lists every version in
 `models/registry.json` as a version of the MLflow model `goal-model`, puts the label
 `live` on the one being served, and fails if anything in MLflow differs from the
-registry. Until promotion moves to MLflow, a Retrain changes only the registry, so
-run this job afterwards to bring the label up to date.
+registry.
+
+### Which model is live
+
+`models/live.json` names it, and the daily predictions read only that file, so they
+run when MLflow's database is down. A Retrain compares its new model with the live
+one. If the new one is worse, MLflow keeps the reason in the run's `gate_reason` tag
+and nothing else changes. If not, the job uploads the model file, pushes `live.json`
+with the new predictions, and moves the `live` label in MLflow last. A failure before
+the push leaves the old model live everywhere.
+
+To go back to an earlier model, start the "Promote a model" job from the Actions tab
+and type its version. The next Retrain can replace it again if its own model is not
+worse. The same job repairs a label that was left behind: a Retrain refuses to start
+while `live.json` and MLflow disagree, and says which versions they name.
+
+New versions are called `statpitch-<date>-<commit>`. Those trained before
+28 December 2026 keep their `goals-` names, because their releases point to them.
 
 Keep the version equal to `mlflow-skinny` in `requirements.txt`: a newer screen asks to change the
 database, and the job could then no longer write to it.

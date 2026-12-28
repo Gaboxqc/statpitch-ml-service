@@ -1,6 +1,6 @@
 """Publish a registered artifact as a GitHub Release asset (Roadmap §10.1).
 
-    python scripts/publish_model.py                 # the promoted model
+    python scripts/publish_model.py                 # the live model
     python scripts/publish_model.py goals-2026...   # a specific version
 
 Boosters are gitignored at ~1.7 MB a run, so a fresh checkout has a registry
@@ -20,29 +20,23 @@ import json
 import logging
 
 from statpitch import paths
-from statpitch.models import registry, release
+from statpitch.models import live, registry, release
 
 log = logging.getLogger("publish")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", nargs="?", help="Defaults to the promoted model.")
+    parser.add_argument("version", nargs="?", help="Defaults to the live model.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     store = registry.Registry.load(paths.models_dir())
-    entry: registry.Entry | None
-    if args.version:
-        entry = store.get(args.version)
-    else:
-        entry = store.promoted
-        if entry is None:
-            log.error(
-                "nothing is promoted, so there is no default to publish. Name a "
-                "version, or promote one with scripts/promote_model.py."
-            )
-            return 1
+    entry = store.get(args.version or live.read().version)
+    if not (paths.models_dir() / entry.version).is_dir() and entry.version in release.published():
+        # A retrain that refused its candidate: the live model did not change.
+        log.info("%s was published already", entry.version)
+        return 0
 
     if entry.git_dirty:
         # Not refused: a run that produced numbers is worth keeping. But a

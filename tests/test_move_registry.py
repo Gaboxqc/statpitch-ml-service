@@ -111,7 +111,7 @@ def test_a_copy_keeps_the_date_the_model_was_trained(move, client, models):
 def test_a_version_without_a_model_file_says_so(move, client, models):
     move.main()
     old, _, live = _versions(client)
-    assert (old.source, old.tags["model_file"]) == (move.NO_FILE, "missing")
+    assert (old.source, old.tags["model_file"]) == (tracking.NO_FILE, "missing")
     assert (live.source, live.tags["model_file"]) == ("https://example.test/live", "release")
 
 

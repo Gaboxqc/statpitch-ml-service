@@ -37,6 +37,9 @@ EXPERIMENT = "goal-model"
 MODEL = "goal-model"
 LIVE = "live"
 
+#: What a version without a release has in place of its link.
+NO_FILE = "none"
+
 #: Set on runs copied from the registry instead of recorded while training.
 COPIED = "copied_from"
 
@@ -135,6 +138,135 @@ def log_run(
     return run.info.run_id
 
 
+def record(entry: registry.Entry, decision: registry.GateDecision | None = None) -> None:
+    """Record a trained model. Nothing here makes it live.
+
+    A model that is not being promoted joins the model list now, without a file.
+    One that passed the gate joins in `move_live`, once its file has been
+    uploaded, because MLflow never lets the link to it be changed.
+
+    An earlier job may have recorded this version and failed before it pushed.
+    What that job left behind is replaced, so a version keeps one run and one
+    place in the list.
+    """
+    import mlflow
+
+    client = mlflow.MlflowClient()
+    if live_version() == entry.version:
+        raise TrackingError(f"{entry.version} is live in MLflow and cannot be replaced")
+    for listed in versions():
+        if listed.tags.get("version") == entry.version:
+            log.warning("replacing %s, left by a job that did not finish", entry.version)
+            client.delete_model_version(MODEL, listed.version)
+    # By name, because a run cut off early does not have its version yet.
+    for run in client.search_runs(
+        [experiment_id()], f"attributes.run_name = '{entry.version}'"
+    ):
+        client.delete_run(run.info.run_id)
+    run_id = log_run(entry, decision)
+    if decision is None or not decision.promote:
+        add_version(entry.version, run_id)
+
+
+def versions() -> list[Any]:
+    """The versions in MLflow's model list, oldest first."""
+    import mlflow
+
+    found = mlflow.MlflowClient().search_model_versions(f"name = '{MODEL}'", max_results=1000)
+    return sorted(found, key=lambda listed: int(listed.version))
+
+
+def add_version(version: str, run_id: str, page: str = NO_FILE) -> None:
+    """Add a run to the model list, with a link to the release of its model file."""
+    import mlflow
+
+    client = mlflow.MlflowClient()
+    if not client.search_registered_models(f"name = '{MODEL}'"):
+        client.create_registered_model(MODEL)
+    client.create_model_version(
+        MODEL, source=page, run_id=run_id,
+        tags={"version": version, "model_file": "missing" if page == NO_FILE else "release"},
+    )
+
+
+def run_of(version: str) -> str:
+    """The ID of a version's run. Raises unless it has exactly one that finished."""
+    import mlflow
+
+    found = mlflow.MlflowClient().search_runs(
+        [experiment_id()], f"tags.version = '{version}' and attributes.status = 'FINISHED'"
+    )
+    if len(found) != 1:
+        raise TrackingError(f"{version} has {len(found)} finished runs in MLflow instead of 1")
+    return found[0].info.run_id
+
+
+def _live() -> Any | None:
+    import mlflow
+
+    client = mlflow.MlflowClient()
+    models = client.search_registered_models(f"name = '{MODEL}'")
+    number = models[0].aliases.get(LIVE) if models else None
+    return client.get_model_version(MODEL, str(number)) if number is not None else None
+
+
+def live_version() -> str | None:
+    """The version with the `live` label, if any has it."""
+    listed = _live()
+    return listed.tags["version"] if listed is not None else None
+
+
+def move_live(version: str, page: str) -> None:
+    """Put the `live` label on one version, which takes it off any other.
+
+    `page` is the release that holds its model file.
+    """
+    import mlflow
+
+    client = mlflow.MlflowClient()
+    run_id = run_of(version)
+    if version not in {listed.tags.get("version") for listed in versions()}:
+        add_version(version, run_id, page)
+    (listed,) = [found for found in versions() if found.tags.get("version") == version]
+    client.set_model_version_tag(MODEL, listed.version, "model_file", "release")
+    client.set_registered_model_alias(MODEL, LIVE, listed.version)
+
+
+def live_entry() -> registry.Entry | None:
+    """The live model as training recorded it, for the gate to compare against.
+
+    Its scores are left out, except the walk-forward ones that the gate reads.
+    """
+    import mlflow
+
+    listed = _live()
+    if listed is None:
+        return None
+    data = mlflow.MlflowClient().get_run(listed.run_id).data
+    settings = dict(data.params)
+    checksums = {
+        name.removeprefix("sha256."): settings.pop(name)
+        for name in list(settings) if name.startswith("sha256.")
+    }
+    recorded = {name: _value(settings.pop(name)) for name in RECORDED}
+    return registry.Entry(
+        version=data.tags["version"],
+        created_at=data.tags["created_at"],
+        git_sha=data.tags["git_sha"],
+        git_dirty=data.tags["git_dirty"] == "True",
+        notes=data.tags.get("notes", ""),
+        promoted=True,
+        **recorded,
+        # Everything else in a run is a setting of the model itself.
+        params={name: _value(text) for name, text in settings.items()},
+        input_checksums=checksums,
+        metrics={"walk_forward": {
+            name.removeprefix("walk_forward."): value
+            for name, value in data.metrics.items() if name.startswith("walk_forward.")
+        }},
+    )
+
+
 def experiment_id() -> str:
     import mlflow
 
@@ -142,6 +274,24 @@ def experiment_id() -> str:
     if experiment is None:
         raise TrackingError(f"MLflow has no experiment {EXPERIMENT!r}; call connect first")
     return experiment.experiment_id
+
+
+#: The entry's own fields among a run's settings, next to the model's parameters.
+RECORDED = (
+    "linear", "train_seasons", "validation_seasons", "holdout_season", "holdout_touched",
+    "feature_columns", "n_features", "n_train_rows", "results_through",
+)
+
+
+def _value(text: str) -> Any:
+    """Undo `str`, which is how MLflow stores every setting."""
+    words = {"True": True, "False": False, "None": None}
+    if text in words:
+        return words[text]
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
 
 
 def _settings(entry: registry.Entry) -> dict[str, Any]:

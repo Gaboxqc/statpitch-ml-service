@@ -224,14 +224,15 @@ def test_the_flag_can_tighten_but_not_loosen(tmp_path, monkeypatch):
 #: committing, not of the ledger specifically.
 COMMITTING_WORKFLOWS = [
     "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml", "capture-odds.yml",
-    "refresh-results.yml", "retrain.yml", "closing-odds.yml",
+    "refresh-results.yml", "retrain.yml", "closing-odds.yml", "promote-model.yml",
 ]
 
 
 @pytest.mark.parametrize(
     "name",
     ["ci.yml", "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml",
-     "capture-odds.yml", "refresh-results.yml", "retrain.yml", "closing-odds.yml"],
+     "capture-odds.yml", "refresh-results.yml", "retrain.yml", "closing-odds.yml",
+     "promote-model.yml"],
 )
 def test_every_workflow_pins_a_python_version(name):
     assert 'python-version: "3.11"' in _workflow(name)
@@ -549,13 +550,14 @@ def test_the_rating_snapshot_is_committed_with_the_predictions(name):
     assert "rating_snapshot.json" in text
 
 
-def test_only_training_and_the_model_copy_receive_the_mlflow_secret():
-    """It gives full access to the database, so no other step or job gets it."""
+def test_only_the_jobs_that_change_models_receive_the_mlflow_secret():
+    """It gives full access to the database, so no other step or job gets it.
+    The daily predictions least of all: they must run with MLflow down."""
     uses = {
         path.name: text.count("secrets.MLFLOW_TRACKING_URI")
         for path in WORKFLOWS.glob("*.yml")
         if "MLFLOW" in (text := path.read_text(encoding="utf-8"))
     }
-    assert uses == {"retrain.yml": 1, "move-models.yml": 1}
+    assert uses == {"retrain.yml": 2, "promote-model.yml": 2, "move-models.yml": 1}
     step = _workflow("retrain.yml").split("- name: Train and gate")[1].split("- name:")[0]
     assert "secrets.MLFLOW_TRACKING_URI" in step

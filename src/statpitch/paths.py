@@ -94,6 +94,11 @@ def saved_predictions_dir() -> Path:
     return data_root() / "live" / "predictions"
 
 
+def scores_dir() -> Path:
+    """How saved predictions did once played, one file a month, only added to."""
+    return data_root() / "live" / "scores"
+
+
 def card_file() -> Path:
     """Today's graded selections, built offline by `scripts/build_card.py`.
 

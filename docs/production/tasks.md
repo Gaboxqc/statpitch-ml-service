@@ -55,7 +55,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 ## C. First complete feature: scored predictions (R2)
 
-- [ ] **11. Save every prediction before kickoff.**
+- [x] **11. Save every prediction before kickoff** ([PR 75](https://github.com/Gaboxqc/statpitch-ml-service/pull/75)).
   *Done when* tests reject a prediction made after kickoff and any edit to an old row.
 - [ ] **12. Score finished matches.** Log loss and Brier score, next to the closing odds.
   *Done when* a finished match is scored within 48 hours of its result, and a hand-calculated example matches.

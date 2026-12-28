@@ -579,6 +579,50 @@ from.
 Returns `available: false` with `NO_ODDS_COVERAGE` for cups. Lower log-loss is
 better, so a positive `gap` means the model trails the market.
 
+### `GET /performance`
+
+How the live predictions did, next to the bookmakers' closing odds. Only
+predictions saved before kickoff count. Totals only, never single matches.
+
+| parameter | meaning |
+|---|---|
+| `competition_id` | optional, one competition |
+| `model_version` | optional, one trained model, e.g. `statpitch-20261228-d7d320d0` |
+
+The numbers below are made up:
+
+```json
+{
+  "filters": { "competition_id": null, "model_version": null },
+  "minimum_matches": 450,
+  "total": {
+    "matches": 2,
+    "log_loss": 0.804719,
+    "brier": 0.4425,
+    "matches_with_odds": 2,
+    "market_log_loss": 0.827979,
+    "gap": -0.02326,
+    "gap_margin": 0.220543,
+    "minimum_reached": false
+  },
+  "by_competition": [ { "competition_id": "ENG.PL", "matches": 2, "…": "…" } ],
+  "by_model_version": [ { "model_version": "statpitch-…", "matches": 2, "…": "…" } ]
+}
+```
+
+- `gap` is model minus market **on the same matches**, so above 0 the model is
+  worse. `log_loss` covers every match, with or without closing odds.
+- `gap_margin` is two standard errors. While the gap is smaller than its margin,
+  it can't be told apart from luck.
+- `minimum_reached` is `true` from 450 matches with odds. Before that, say there
+  are too few matches. After it, the gap can still be smaller than its margin.
+- With nothing scored, counts are `0` and averages are `null`.
+- The top-level `model_version` is this API's own formula, as on every route. The
+  filter you asked for is under `filters`.
+
+An unknown competition, or a version that never saved a prediction, is a `404`.
+A parameter this route doesn't know is a `422`.
+
 ### `GET /edge-map`
 
 Measured returns by market, and the headline finding:
@@ -646,8 +690,9 @@ do not overwrite the old ones, or your track record becomes uninterpretable.
 |---|---|---|
 | `200` | success, **including every refusal** | see [Refusals](#3-refusals) |
 | `400` | invalid request — e.g. a tie for a competition that has no two-legged ties | `{"detail": "…"}` |
-| `404` | unknown `competition_id` | `{"detail": "unknown competition 'XX'. See /competitions for the 12 in scope."}` |
+| `404` | unknown `competition_id`, or a `model_version` that saved no prediction | `{"detail": "unknown competition 'XX'. See /competitions for the 12 in scope."}` |
 | `422` | parameter failed validation — e.g. `runs` out of range | FastAPI validation detail |
+| `503` | `/performance` only: its saved scores can't be read | `{"detail": "…"}` |
 
 **A refusal is a 200, not an error.** "No bet recommended" is a successful,
 well-formed answer to the question asked. Only malformed requests get 4xx.

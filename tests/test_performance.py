@@ -1,0 +1,176 @@
+"""`GET /performance`: totals of the scored predictions. Offline, made-up scores."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from math import log
+
+import pytest
+from fastapi.testclient import TestClient
+
+from statpitch.data import performance as pf
+from statpitch.serving import app as serving
+
+OLD, NEW, UNSCORED = "statpitch-1", "statpitch-2", "statpitch-3"
+
+
+def scored(fixture: str, model: float = 0.5, market: float | None = 6 / 11, **changes) -> dict:
+    """One line, from the probabilities the model and the market gave the result."""
+    return {
+        "fixture_id": fixture, "competition_id": "ENG.PL", "model_version": OLD,
+        "log_loss": round(-log(model), 6), "brier": 0.38,
+        "market_log_loss": None if market is None else round(-log(market), 6), **changes,
+    }
+
+
+#: Task 13's plan, worked out by hand there.
+EXAMPLE = [scored("a"), scored("b", 0.40, 0.35, brier=0.505)]
+
+
+@pytest.fixture
+def ask(tmp_path, monkeypatch):
+    """Write score lines, start the API on them, and send one request."""
+    monkeypatch.setattr(serving.paths, "scores_dir", lambda: tmp_path / "scores")
+    monkeypatch.setattr(serving.paths, "saved_predictions_dir", lambda: tmp_path / "saved")
+
+    def _ask(lines: list[dict] | str, path: str = "/performance", **params):
+        for name in ("scores", "saved"):
+            (tmp_path / name).mkdir(exist_ok=True)
+        text = lines if isinstance(lines, str) else "".join(json.dumps(x) + "\n" for x in lines)
+        (tmp_path / "scores" / "2027-01.jsonl").write_text(text, encoding="utf-8")
+        (tmp_path / "saved" / "2027-01.jsonl").write_text(
+            "".join(json.dumps({"model_version": v}) + "\n" for v in (OLD, NEW, UNSCORED)),
+            encoding="utf-8",
+        )
+        with TestClient(serving.app) as client:
+            return client.get(path, params=params)
+
+    return _ask
+
+
+# --- the numbers --------------------------------------------------------------
+
+def test_the_example_worked_out_by_hand():
+    assert pf.totals(EXAMPLE) == {
+        "matches": 2, "log_loss": 0.804719, "brier": 0.4425,
+        "matches_with_odds": 2, "market_log_loss": 0.827979,
+        "gap": -0.02326, "gap_margin": pytest.approx(0.220543, abs=2e-6),
+        "minimum_reached": False,
+    }
+
+
+def test_the_gap_uses_only_matches_the_market_priced():
+    """A surprise without odds counts for the model, and not in the comparison."""
+    total = pf.totals([*EXAMPLE, scored("c", 0.05, None)])
+    assert (total["matches"], total["matches_with_odds"]) == (3, 2)
+    assert total["log_loss"] > 1.5
+    assert total["gap"] == -0.02326
+
+
+def test_one_match_has_no_margin():
+    assert pf.totals(EXAMPLE[:1])["gap_margin"] is None
+
+
+def test_too_few_matches_until_450_have_odds():
+    lines = [scored(str(i)) for i in range(449)]
+    assert not pf.totals([*lines, scored("no odds", market=None)])["minimum_reached"]
+    assert pf.totals([*lines, scored("last")])["minimum_reached"]
+
+
+# --- the route ----------------------------------------------------------------
+
+LINES = [
+    scored("a"), scored("b", model_version=NEW),
+    scored("c", competition_id="ESP.LALIGA"),
+    scored("d", competition_id="ESP.LALIGA", model_version=NEW),
+    scored("e", competition_id="ESP.LALIGA", model_version=NEW),
+]
+
+
+def test_totals_by_competition_and_version(ask):
+    body = ask(LINES).json()
+    assert body["minimum_matches"] == 450
+    assert body["total"]["matches"] == 5
+    assert {r["competition_id"]: r["matches"] for r in body["by_competition"]} == {
+        "ENG.PL": 2, "ESP.LALIGA": 3,
+    }
+    assert {r["model_version"]: r["matches"] for r in body["by_model_version"]} == {
+        OLD: 2, NEW: 3,
+    }
+
+
+@pytest.mark.parametrize(("filters", "matches"), [
+    ({"competition_id": "ESP.LALIGA"}, 3),
+    ({"model_version": NEW}, 3),
+    ({"competition_id": "ESP.LALIGA", "model_version": NEW}, 2),
+])
+def test_filters_narrow_every_total(ask, filters, matches):
+    body = ask(LINES, **filters).json()
+    assert body["total"]["matches"] == matches
+    assert sum(r["matches"] for r in body["by_competition"]) == matches
+    assert sum(r["matches"] for r in body["by_model_version"]) == matches
+    assert body["filters"] == {"competition_id": None, "model_version": None, **filters}
+    # The API's own label, which must not look like the filter.
+    assert body["model_version"].startswith("elo-poisson")
+
+
+def test_corrected_and_withdrawn_scores(ask):
+    lines = [
+        scored("a", 0.1), scored("b"),
+        scored("a", 0.5),
+        {"fixture_id": "b", "competition_id": "ENG.PL", "withdrawn": True},
+    ]
+    total = ask(lines).json()["total"]
+    assert (total["matches"], total["log_loss"]) == (1, 0.693147)
+
+
+def test_no_single_match_is_returned(ask):
+    assert "fixture_id" not in ask(LINES).text
+
+
+@pytest.mark.parametrize("filters", [
+    {}, {"competition_id": "UEFA.UCL"}, {"model_version": UNSCORED},
+])
+def test_nothing_scored_is_zero_matches_and_no_marks(ask, filters):
+    response = ask(LINES if filters else [], **filters)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == {
+        "matches": 0, "log_loss": None, "brier": None, "matches_with_odds": 0,
+        "market_log_loss": None, "gap": None, "gap_margin": None, "minimum_reached": False,
+    }
+    assert body["by_competition"] == body["by_model_version"] == []
+
+
+# --- bad input ----------------------------------------------------------------
+
+@pytest.mark.parametrize(("params", "status"), [
+    ({"competition_id": "ENG.NOPE"}, 404),
+    ({"model_version": "statpitch-never"}, 404),
+    ({"competition_id": ""}, 422),
+    ({"model_version": ""}, 422),
+    ({"competition_id": "x" * 41}, 422),
+    ({"model_version": "x" * 81}, 422),
+    ({"competition": "ENG.PL"}, 422),
+])
+def test_bad_input_is_rejected(ask, params, status):
+    assert ask(LINES, **params).status_code == status
+
+
+@pytest.mark.parametrize("damaged", [
+    '{"fixture_id": "a", "comp',
+    '{"fixture_id": "a"}\n',
+])
+def test_a_damaged_file_only_takes_this_route_down(ask, damaged):
+    assert ask(damaged).status_code == 503
+    assert ask(damaged, "/health").json()["status"] == "ok"
+    assert ask(damaged, "/predict/ENG.PL/Arsenal/Chelsea").status_code == 200
+
+
+def test_reading_scores_needs_none_of_the_download_code():
+    """The deployed API doesn't install `requests`."""
+    probe = "import sys, statpitch.data.performance; print('requests' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False"

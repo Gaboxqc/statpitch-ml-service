@@ -59,7 +59,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
   *Done when* tests reject a prediction made after kickoff and any edit to an old row.
 - [ ] **12. Score finished matches.** Log loss and Brier score, next to the closing odds.
   *Done when* a finished match is scored within 48 hours of its result, and a hand-calculated example matches.
-- [ ] **13. API: `GET /performance`** (ML repo).
+- [x] **13. API: `GET /performance`** (ML repo).
   *Done when* it returns totals by competition and model version, says when there are too few matches, and rejects bad input.
 - [ ] **14. Database and API** (gabox-api). New `statpitch_performance` table, filled by the daily sync, with a public totals route.
   *Done when* the change applies and reverses cleanly on a test database, and tests show the public route never returns individual picks.

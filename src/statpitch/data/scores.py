@@ -3,7 +3,8 @@
 Each match gets the log loss and Brier score of its saved prediction, next to the
 log loss of the bookmakers' closing odds. One match is one line in a monthly file,
 and lines are only ever added, like the predictions themselves. A result that is
-corrected later adds a line, and the last line of a match counts: `current`.
+corrected later adds a line, and the last line of a match counts:
+`performance.current`.
 
 Leagues only. Cup ties have no results this season in any source we read yet, and
 their closing price will come from somewhere else.
@@ -23,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 from statpitch import paths
-from statpitch.data import saved_predictions
+from statpitch.data import performance, saved_predictions
 from statpitch.data.football_data_live import SOURCE_TZ
 from statpitch.data.identity import ClubIndex
 from statpitch.decision.devig import DevigError, Method, devig
@@ -67,17 +68,7 @@ def month_file(when: datetime, directory: Path | None = None) -> Path:
 
 def load(directory: Path | None = None) -> list[dict]:
     """Every line, oldest first, corrected ones included."""
-    records: list[dict] = []
-    for path in sorted((directory or paths.scores_dir()).glob("*.jsonl")):
-        with path.open(encoding="utf-8") as lines:
-            records.extend(json.loads(line) for line in lines if line.strip())
-    return records
-
-
-def current(records: Iterable[dict]) -> list[dict]:
-    """The one score of each match that counts. Totals must start from this."""
-    latest = {r["fixture_id"]: r for r in records}
-    return [r for r in latest.values() if not r.get("withdrawn")]
+    return performance.read(directory or paths.scores_dir())
 
 
 def append(records: list[dict], now: datetime, directory: Path | None = None) -> Path:

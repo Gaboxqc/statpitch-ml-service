@@ -47,7 +47,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
   *Done when* one real training run shows its settings, data checksums, code version, log loss, Brier score, calibration error and gap to closing odds in Neon.
 - [x] **8. Move the 8 versions trained before task 7** ([PR 69](https://github.com/Gaboxqc/statpitch-ml-service/pull/69)).
   *Done when* a script confirms every number matches `registry.json`, and exactly one version is marked live.
-- [ ] **9. Promote through MLflow.** Promotion moves the live marker and writes `models/live.json`.
+- [x] **9. Promote through MLflow** ([PR 71](https://github.com/Gaboxqc/statpitch-ml-service/pull/71)). Promotion moves the live marker and writes `models/live.json`.
   Approved with the plan: new models are named `statpitch-...`, and a "Promote a model" job goes back to an earlier one.
   *Done when* tests show a worse model is refused with its reason recorded, and daily predictions still run with Neon unreachable.
 - [ ] **10. Remove the old registry.**

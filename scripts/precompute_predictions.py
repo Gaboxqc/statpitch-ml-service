@@ -1,6 +1,6 @@
-"""Predict every upcoming fixture with the promoted goal model.
+"""Predict every upcoming fixture with the live goal model.
 
-    python scripts/precompute_predictions.py [--artifact goals-...]
+    python scripts/precompute_predictions.py [--artifact statpitch-...]
 
 The deployed API cannot run the full model: it has neither xgboost nor the match
 log that form is computed from. Both exist here, so the model runs offline and the
@@ -30,7 +30,7 @@ import pandas as pd
 from statpitch import paths
 from statpitch.features import pipeline
 from statpitch.models import entrant_prior as ep
-from statpitch.models import explain, registry, release
+from statpitch.models import explain, live, release
 from statpitch.models.goals import GoalModel
 from statpitch.models.snapshot import FILENAME as SNAPSHOT_FILE
 from statpitch.models.snapshot import MIN_MATCHES, RatingSnapshot
@@ -38,54 +38,19 @@ from statpitch.models.snapshot import MIN_MATCHES, RatingSnapshot
 log = logging.getLogger("precompute")
 
 
-def _select_artifact(name: str | None):
-    """Locate the artifact to predict with, downloading it if it is not here.
+def _select_artifact(name: str | None) -> tuple[Path, str]:
+    """The model to predict with, downloaded if it is not here.
 
-    Boosters are gitignored, so a fresh checkout has a registry describing files
-    nobody has. `release.ensure_local` fetches the published asset rather than
-    retraining to get it back — local copies win, so a developer who has just
-    trained is not overwritten by whatever was last published.
+    `live.json` names it. MLflow is not asked, so its database can be down.
+    Boosters are gitignored, so on GitHub `release.ensure_local` fetches the
+    published file. Local copies win, so a developer who has just trained is not
+    overwritten by whatever was last published.
     """
-    store = registry.Registry.load(paths.models_dir())
-    version = None
-    if name:
-        version = store.get(name).version
-    elif store.promoted is not None:
-        version = store.promoted.version
-    elif store.entries:
-        # Nothing promoted. Falling back to the newest *registered* entry rather
-        # than the newest local directory matters in CI, where the boosters are
-        # gitignored and there is no local directory to find — the previous
-        # fallback would have failed the refresh outright.
-        version = store.entries[-1].version
-        log.warning(
-            "no promoted model; falling back to the newest registered artifact "
-            "%s. Promote deliberately with scripts/promote_model.py.", version,
-        )
-
-    if version is not None:
-        try:
-            return release.ensure_local(version), version
-        except release.ReleaseError as exc:
-            local = paths.models_dir() / version
-            if (local / "model.json").exists():
-                return local, version
-            raise SystemExit(
-                f"{version} is registered but neither present locally nor "
-                f"downloadable ({exc}). Rebuild it with `python scripts/train.py`."
-            ) from exc
-
-    candidates = sorted(paths.models_dir().glob("goals-*"))
-    if not candidates:
-        raise SystemExit(
-            "the registry is empty and no artifact is present — run "
-            "`python scripts/train.py` first"
-        )
-    log.warning(
-        "registry is empty; using the unregistered local artifact %s, whose "
-        "training window and metrics are therefore unknown", candidates[-1].name,
-    )
-    return candidates[-1], candidates[-1].name
+    try:
+        version = name or live.read().version
+        return release.ensure_local(version), version
+    except (live.LiveError, release.ReleaseError) as error:
+        raise SystemExit(f"no model to predict with: {error}") from error
 
 
 def _known_clubs(model: GoalModel, rows: pd.DataFrame, side: str) -> pd.Series:

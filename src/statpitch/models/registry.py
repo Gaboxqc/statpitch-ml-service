@@ -125,9 +125,13 @@ def checksum(path: Path) -> str:
 
 
 def version_for(sha: str, *, now: datetime | None = None) -> str:
-    """A version that sorts by date and points at its own source."""
+    """A version that sorts by date and points at its own source.
+
+    Versions trained before 2026-12-28 start with `goals-` and keep that name:
+    their releases, saved predictions and MLflow runs point to it.
+    """
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%d")
-    return f"goals-{stamp}-{sha[:8]}"
+    return f"statpitch-{stamp}-{sha[:8]}"
 
 
 @dataclass

@@ -11,11 +11,12 @@ The logic lives in `statpitch.models.training`; this file is argument parsing,
 file IO and registry bookkeeping. Everything with a correctness requirement is
 importable and tested.
 
-**Registering is not promoting.** This script never promotes. An artifact is
-recorded with its scores and left for a deliberate decision, because a pipeline
-that promotes whatever it just built is a mechanism for shipping a regression
-quietly — which is the thing Roadmap §11.2's gate exists to prevent. Promote with
-`scripts/promote_model.py` once the numbers have been looked at.
+**Registering is not promoting.** Without `--gate` an artifact is recorded with
+its scores and left for a deliberate decision, because a pipeline that promotes
+whatever it just built is a mechanism for shipping a regression quietly. With
+`--gate`, a model that is not worse than the live one is written to
+`models/live.json`. That is live only once it is pushed, and the last step of
+retrain.yml then moves the label in MLflow (`scripts/promote_model.py --label`).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from statpitch import decision_config, paths
 from statpitch.data import store
 from statpitch.features import build as fb
 from statpitch.features import pipeline
-from statpitch.models import registry, tracking, training
+from statpitch.models import live, registry, tracking, training
 from statpitch.models.goals import DEFAULT_PARAMS
 
 log = logging.getLogger("train")
@@ -97,6 +98,21 @@ def _open_tracking(required: bool) -> bool:
     return True
 
 
+def _check_live() -> None:
+    """Raise unless `live.json` and MLflow name the same live version.
+
+    They differ when a job pushed the file and then failed to move the label. The
+    gate would then compare against a model that nobody is being served.
+    """
+    file = live.read().version if live.path().exists() else None
+    label = tracking.live_version()
+    if file != label:
+        raise tracking.TrackingError(
+            f"{live.FILENAME} says {file} is live and MLflow says {label}. Run the "
+            '"Promote a model" job with the version that should be live.'
+        )
+
+
 def _register(
     models: registry.Registry,
     entry: registry.Entry,
@@ -104,17 +120,23 @@ def _register(
     *,
     tracked: bool,
 ) -> None:
-    """Record the run, then register it, then promote it if the gate said so.
+    """Record the run, then register it, then make it live if the gate said so.
 
     MLflow comes first: if it fails nothing else has changed, and no model can go
     live without a record of how it was made.
+
+    `live.json` is written last, and on GitHub it counts only once it is pushed.
+    The registry keeps saying the same, as a backup until it is removed.
     """
     if tracked:
-        tracking.log_run(entry, decision)
+        tracking.record(entry, decision)
     models.add(entry)
-    if decision is not None and decision.promote:
+    promote = decision is not None and decision.promote
+    if promote:
         models.promote(entry.version)
     models.save()
+    if promote:
+        live.write(entry.version)
 
 
 def main() -> int:
@@ -140,7 +162,9 @@ def main() -> int:
     if not args.dry_run:
         try:
             tracked = _open_tracking(required=args.gate)
-        except tracking.TrackingError as error:
+            if args.gate:
+                _check_live()
+        except (tracking.TrackingError, live.LiveError) as error:
             log.error("%s", error)
             return 1
 
@@ -274,14 +298,13 @@ def main() -> int:
 
     if args.gate:
         paired = None
-        if models.promoted is not None:
-            paired = _against_incumbent(
-                models.promoted, eligible, seasons, first_fold, losses
-            )
+        incumbent = tracking.live_entry()
+        if incumbent is not None:
+            paired = _against_incumbent(incumbent, eligible, seasons, first_fold, losses)
             entry.metrics["paired_vs_incumbent"] = {
-                "incumbent": models.promoted.version, **paired,
+                "incumbent": incumbent.version, **paired,
             }
-        decision = registry.gate(entry, models.promoted, paired=paired)
+        decision = registry.gate(entry, incumbent, paired=paired)
         entry.notes = "; ".join(filter(None, [entry.notes, f"gate: {decision.reason}"]))
         _register(models, entry, decision, tracked=tracked)
         if decision.promote:

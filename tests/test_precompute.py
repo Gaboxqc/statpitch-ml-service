@@ -210,7 +210,7 @@ def _a_precomputed_fixture(client):
 def test_precomputed_fixtures_say_so(client, precomputed):
     fixture = _a_precomputed_fixture(client)
     assert fixture["prediction_source"] == "fitted_goal_model"
-    assert fixture["prediction_model_version"].startswith("goals-")
+    assert fixture["prediction_model_version"].startswith(("goals-", "statpitch-"))
 
 
 def test_a_fixture_precompute_declined_reports_the_fallback(client, precomputed):

@@ -30,9 +30,6 @@ from statpitch.models import registry, release, tracking, training
 
 log = logging.getLogger("move_registry")
 
-#: What a version without a release has in place of its link.
-NO_FILE = "none"
-
 
 class MoveError(RuntimeError):
     pass
@@ -46,12 +43,6 @@ def _runs(client: Any, version: str) -> list[Any]:
 
 def _finished(client: Any, version: str) -> list[Any]:
     return [run for run in _runs(client, version) if run.info.status == "FINISHED"]
-
-
-def _listed(client: Any) -> list[Any]:
-    """The versions in MLflow's model list, oldest first."""
-    found = client.search_model_versions(f"name = '{tracking.MODEL}'", max_results=1000)
-    return sorted(found, key=lambda listed: int(listed.version))
 
 
 def copy_runs(client: Any, entries: list[registry.Entry]) -> dict[str, str]:
@@ -82,27 +73,23 @@ def copy_runs(client: Any, entries: list[registry.Entry]) -> dict[str, str]:
 
 
 def list_versions(
-    client: Any, entries: list[registry.Entry], ids: dict[str, str], pages: dict[str, str]
+    entries: list[registry.Entry], ids: dict[str, str], pages: dict[str, str]
 ) -> None:
     """Add every entry to MLflow's model list, linked to its run and its file."""
-    if not client.search_registered_models(f"name = '{tracking.MODEL}'"):
-        client.create_registered_model(tracking.MODEL)
-    present = {listed.tags.get("version") for listed in _listed(client)}
+    present = {listed.tags.get("version") for listed in tracking.versions()}
     for entry in entries:
         if entry.version in present:
             continue
         page = pages.get(entry.version)
         if page is None:
             log.warning("%s has no model file on GitHub", entry.version)
-        client.create_model_version(
-            tracking.MODEL, source=page or NO_FILE, run_id=ids[entry.version],
-            tags={"version": entry.version, "model_file": "release" if page else "missing"},
-        )
+        tracking.add_version(entry.version, ids[entry.version], page or tracking.NO_FILE)
 
 
 def mark_live(client: Any, version: str) -> None:
     (number,) = [
-        listed.version for listed in _listed(client) if listed.tags.get("version") == version
+        listed.version for listed in tracking.versions()
+        if listed.tags.get("version") == version
     ]
     client.set_registered_model_alias(tracking.MODEL, tracking.LIVE, number)
 
@@ -172,7 +159,7 @@ def check(client: Any, entries: list[registry.Entry]) -> tuple[int, list[str]]:
     """Compare MLflow with the registry. Returns the values compared and the problems."""
     compared = 0
     problems: list[str] = []
-    listed = _listed(client)
+    listed = tracking.versions()
     for entry in entries:
         runs = _finished(client, entry.version)
         if len(runs) != 1:
@@ -219,7 +206,7 @@ def main() -> int:
 
         client = mlflow.MlflowClient()
         ids = copy_runs(client, models.entries)
-        list_versions(client, models.entries, ids, pages)
+        list_versions(models.entries, ids, pages)
         mark_live(client, live.version)
         compared, problems = check(client, models.entries)
     except (MoveError, release.ReleaseError, tracking.TrackingError) as error:

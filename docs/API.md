@@ -86,7 +86,8 @@ would tell you.
   update old ones.
 - Poll `/health` to learn the current version without diffing predictions.
 
-Values look like `goals-20260813-bb07c99e` (the fitted model) or `elo-poisson-2.0.0.dev0`
+Values look like `statpitch-20270101-0a1b2c3d` (the fitted model; versions trained before
+28 December 2026 start with `goals-` instead) or `elo-poisson-2.0.0.dev0`
 (the fallback — see [Reading a fixture](#4-reading-a-fixture)).
 
 ---

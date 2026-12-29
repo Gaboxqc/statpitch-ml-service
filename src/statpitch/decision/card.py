@@ -503,8 +503,10 @@ def build_card(
                         payoff=assessment.payoff,
                         p_used=assessment.p_model,
                         fixture_id=fixture_id,
-                        max_fraction=config.staking.cap_per_bet
-                        * bet.stake_multiplier(dict(config.grading.stake_multiplier)),
+                        grade_multiplier=bet.stake_multiplier(
+                            dict(config.grading.stake_multiplier)
+                        ),
+                        exclusive=selection.family is market_engine.MarketFamily.ONE_X_TWO,
                     )
                 )
 
@@ -753,24 +755,19 @@ def _size_the_slate(
     """
     fractions = staking.allocate_slate(
         slate,
+        kelly_lambda=config.staking.kelly_lambda,
         cap_per_bet=config.staking.cap_per_bet,
         cap_matchday=config.staking.cap_per_matchday,
     )
-    # `allocate_slate` solves full Kelly; lambda is the deliberate fraction of it
-    # taken, and the caps are re-applied afterwards so scaling cannot lift a bet
-    # back over its per-bet limit.
-    lam = config.staking.kelly_lambda
     minimum = config.staking.min_stake_fraction
 
     for key, fraction in fractions.items():
-        scaled = min(fraction * lam, config.staking.cap_per_bet)
-        if scaled < minimum:
-            scaled = 0.0
+        stake = fraction if fraction >= minimum else 0.0
         index = slate_index.get(key)
         if index is None:
             continue
-        card.at[index, "stake_fraction"] = scaled
-        if scaled > 0:
+        card.at[index, "stake_fraction"] = stake
+        if stake > 0:
             card.at[index, "selection_basis"] = "rule"
 
     staked = card["stake_fraction"] > 0

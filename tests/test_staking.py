@@ -8,6 +8,10 @@ unfitted config.
 
 from __future__ import annotations
 
+import itertools
+import math
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -216,21 +220,127 @@ def test_matchday_cap_leaves_a_small_slate_alone():
 
 # --- correlated slates --------------------------------------------------------
 
-def _slate_bet(key, fixture, p=0.55, odds=2.1, max_fraction=0.02):
-    return st.SlateBet(key, odds, me.Payoff(win=p, loss=1 - p), p, fixture, max_fraction)
+def _slate_bet(key, fixture, p=0.55, odds=2.1, **extra):
+    return st.SlateBet(key, odds, me.Payoff(win=p, loss=1 - p), p, fixture, **extra)
 
 
-def test_simulated_returns_are_correlated_within_a_fixture():
-    """Two bets on one fixture must settle from the same draw."""
-    bets = [_slate_bet("a", "F1"), _slate_bet("b", "F1")]
-    returns = st.simulate_returns(bets, draws=2000)
-    assert np.corrcoef(returns[:, 0], returns[:, 1])[0, 1] > 0.9
+def _correlation(bets):
+    """The exact correlation between the first two bets of a slate."""
+    combinations = _every_combination(st.match_outcomes(bets))
+    p = np.array([chance for chance, _ in combinations])
+    r = np.array([returns[:2] for _, returns in combinations])
+    centred = r - p @ r
+    covariance = (centred * p[:, None]).T @ centred
+    return covariance[0, 1] / np.sqrt(covariance[0, 0] * covariance[1, 1])
 
 
-def test_simulated_returns_are_independent_across_fixtures():
-    bets = [_slate_bet("a", "F1"), _slate_bet("b", "F2")]
-    returns = st.simulate_returns(bets, draws=4000)
-    assert abs(np.corrcoef(returns[:, 0], returns[:, 1])[0, 1]) < 0.1
+def _every_combination(matches):
+    """(probability, returns) of every way the whole slate can end."""
+    found = []
+    for results in itertools.product(*[list(zip(p, r, strict=True)) for p, r in matches]):
+        chances, returns = zip(*results, strict=True)
+        found.append((math.prod(chances), sum(returns)))
+    return found
+
+
+def test_returns_are_correlated_within_a_fixture():
+    """Two versions of one bet settle from the same result."""
+    assert _correlation([_slate_bet("a", "F1"), _slate_bet("b", "F1")]) > 0.9
+
+
+def test_returns_are_independent_across_fixtures():
+    assert _correlation([_slate_bet("a", "F1"), _slate_bet("b", "F2")]) == pytest.approx(
+        0.0, abs=1e-12
+    )
+
+
+def test_home_and_away_picks_on_one_match_never_win_together():
+    """They were read off one random number, so the smaller price won with the other."""
+    bets = [
+        _slate_bet("home", "F1", p=0.18, odds=5.6, exclusive=True),
+        _slate_bet("away", "F1", p=0.60, odds=1.7, exclusive=True),
+    ]
+    [(probabilities, returns)] = st.match_outcomes(bets)
+    assert probabilities == pytest.approx([0.18, 0.60, 0.22])
+    assert returns == pytest.approx(np.array([[4.6, -1.0], [-1.0, 0.7], [-1.0, -1.0]]))
+
+
+def _mixed_slate():
+    return [
+        _slate_bet("a", "F1", p=0.21, odds=5.0, grade_multiplier=0.5, exclusive=True),
+        _slate_bet("b", "F2", p=0.18, odds=5.7, grade_multiplier=0.25, exclusive=True),
+        _slate_bet("c", "F2", p=0.60, odds=1.7, grade_multiplier=0.25, exclusive=True),
+        _slate_bet("d", "F3", p=0.43, odds=2.4, exclusive=True),
+        _slate_bet("e", "F4", p=0.57, odds=1.8, exclusive=True),
+    ]
+
+
+def test_growth_matches_every_combination_of_results():
+    matches = st.match_outcomes(_mixed_slate())
+    fractions = np.array([0.02, 0.01, 0.03, 0.05, 0.04])
+    expected = sum(
+        chance * math.log(1.0 + returns @ fractions)
+        for chance, returns in _every_combination(matches)
+    )
+    growth, gradient = st.slate_growth(fractions, matches)
+    assert growth == pytest.approx(expected, abs=1e-12)
+
+    step = 1e-6
+    for j in range(len(fractions)):
+        up, down = fractions.copy(), fractions.copy()
+        up[j] += step
+        down[j] -= step
+        slope = (st.slate_growth(up, matches)[0] - st.slate_growth(down, matches)[0]) / (2 * step)
+        assert gradient[j] == pytest.approx(slope, abs=1e-8)
+
+
+def test_one_bet_gets_the_kelly_formula_times_its_grade_and_lambda():
+    """(0.21 * 5 - 1) / (5 - 1) = 1.25%, halved for a B, and a quarter of that."""
+    bet = _slate_bet("a", "F1", p=0.21, odds=5.0, grade_multiplier=0.5)
+    assert st.allocate_slate([bet], kelly_lambda=0.25)["a"] == pytest.approx(
+        0.0125 * 0.5 * 0.25, abs=2e-6
+    )
+
+
+def test_a_lower_grade_lowers_a_stake_that_is_under_the_cap():
+    """Design §6.5 step 3. The grade used to lower only the cap."""
+    def stake(multiplier):
+        bet = _slate_bet("a", "F1", p=0.21, odds=5.0, grade_multiplier=multiplier)
+        return st.allocate_slate([bet], kelly_lambda=0.25)["a"]
+
+    assert stake(0.5) == pytest.approx(stake(1.0) / 2)
+    assert stake(0.25) == pytest.approx(stake(1.0) / 4)
+
+
+def test_a_stake_does_not_depend_on_the_order_or_on_a_pick_without_an_edge():
+    """What luck used to decide: another pick in the slate reshuffled the draws."""
+    bets = _mixed_slate()
+    stakes = st.allocate_slate(bets, kelly_lambda=0.25)
+    assert st.allocate_slate(bets[::-1], kelly_lambda=0.25) == pytest.approx(stakes, abs=1e-6)
+
+    no_edge = _slate_bet("z", "F0", p=0.50, odds=1.9)
+    more = st.allocate_slate([no_edge, *bets], kelly_lambda=0.25)
+    assert more.pop("z") == 0.0
+    assert more == pytest.approx(stakes, abs=1e-6)
+
+
+def test_picks_on_one_match_never_raise_each_others_stake():
+    """Home and away insure each other, which full Kelly answers with bigger bets."""
+    prices = {"home": (0.45, 2.24), "draw": (0.27, 3.74), "away": (0.28, 3.6)}
+    bets = [_slate_bet(k, "F1", p=p, odds=o, exclusive=True) for k, (p, o) in prices.items()]
+    together = st.allocate_slate(bets)
+    for bet in bets:
+        assert together[bet.key] <= st.allocate_slate([bet])[bet.key] * 1.001 + 1e-6
+
+
+def test_a_failed_calculation_stakes_nothing_and_says_so(monkeypatch, caplog):
+    """Silence would read as an ordinary day without a bet."""
+    failed = SimpleNamespace(success=False, message="did not converge", x=np.ones(5))
+    monkeypatch.setattr(st, "minimize", lambda *args, **kwargs: failed)
+    with caplog.at_level("WARNING"):
+        stakes = st.allocate_slate(_mixed_slate())
+    assert set(stakes.values()) == {0.0}
+    assert "did not converge" in caplog.text
 
 
 def test_a_correlated_slate_is_staked_less_than_sequential_kelly():
@@ -240,12 +350,12 @@ def test_a_correlated_slate_is_staked_less_than_sequential_kelly():
     Sequential Kelly sizes each as though it were alone and quadruples the real
     exposure.
     """
-    # Every cap lifted, including SlateBet.max_fraction, so the correlation
-    # structure is the only thing binding. With production caps both slates
-    # simply hit the matchday limit and the difference is invisible — worth
-    # knowing in itself: the caps do most of the risk work, not the joint solve.
-    correlated = [_slate_bet(f"c{i}", "SAME", max_fraction=0.5) for i in range(4)]
-    independent = [_slate_bet(f"i{i}", f"F{i}", max_fraction=0.5) for i in range(4)]
+    # Every cap lifted, so the correlation structure is the only thing binding.
+    # With production caps both slates simply hit the matchday limit and the
+    # difference is invisible — worth knowing in itself: the caps do most of the
+    # risk work, not the joint solve.
+    correlated = [_slate_bet(f"c{i}", "SAME") for i in range(4)]
+    independent = [_slate_bet(f"i{i}", f"F{i}") for i in range(4)]
 
     kwargs = {"cap_per_bet": 0.5, "cap_matchday": 2.0}
     total_correlated = sum(st.allocate_slate(correlated, **kwargs).values())

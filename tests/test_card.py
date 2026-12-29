@@ -750,15 +750,30 @@ def test_a_fourth_experimental_pick_is_kept_and_not_shown(config):
 @pytest.mark.parametrize("proven", [1, 2, 3])
 def test_staked_picks_come_first_in_the_three_places(config, proven):
     """The Experimental prices are the better ones, and still wait their turn."""
-    picks = _build(config, _day("ENG.PL", proven, 4.4), _day("POR.PRIMEIRA", 4, 4.45))
+    picks = _build(config, _day("ENG.PL", proven, 4.45), _day("POR.PRIMEIRA", 4, 4.5))
     staked = picks[picks["stake_fraction"] > 0]
-    assert len(staked)
+    assert len(staked) == proven
     assert set(staked["evidence"]) == {"proven"}
     assert staked["shown"].all()
-    # Sizing can leave a Proven pick without a stake; its place is then free.
     shown = picks[picks["shown"]]
     assert len(shown) == 3
     assert (shown["evidence"] == "experimental").sum() == 3 - len(staked)
+
+
+def test_a_stake_is_the_kelly_formula_times_the_grade_and_lambda(config):
+    """Design §6.5 step 3, on every pick, and also with two picks on one match."""
+    fixtures, predictions, odds = _day("ENG.PL", 2, 4.45)
+    odds.loc[(odds["fixture_id"] == "ENG.PL|0") & (odds["selection"] == "home"), "odds_max"] = 2.1
+    picks = _build(config, (fixtures, predictions, odds))
+    assert (picks["fixture_id"] == "ENG.PL|0").sum() == 2
+
+    kelly = (picks["p_used"] * picks["odds_max"] - 1) / (picks["odds_max"] - 1)
+    grade = picks["grade"].map(dict(config.grading.stake_multiplier))
+    expected = kelly * grade * config.staking.kelly_lambda
+    assert len(picks) == 3
+    assert picks["stake_fraction"].astype(float).to_numpy() == pytest.approx(
+        expected.astype(float).to_numpy(), rel=0.01
+    )
 
 
 def test_an_experimental_pick_with_a_failing_grade_is_not_shown(config):

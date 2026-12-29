@@ -744,6 +744,13 @@ By this measure Portugal would also pass t > 2 (2.5). It stays Experimental: it
 didn't pass the test the six were chosen by (1.1), and changing the test after
 seeing the result proves nothing.
 
+**Stakes, 2026-12-29.** Stakes are now calculated exactly. Before, they came from
+4,000 random draws, too few for edges of about 1%, so luck decided part of which
+Proven picks got a stake. Every pick was recorded either way, so the gain over the
+closing price isn't affected. Any result counted only on staked picks before this
+date is. The grade now multiplies the stake, as Design §6.5 says; before, it only
+lowered the cap.
+
 ---
 
 ## 12. The confidence tier, and why it is separate

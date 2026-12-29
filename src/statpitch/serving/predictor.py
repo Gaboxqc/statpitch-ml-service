@@ -27,7 +27,7 @@ from datetime import date as Date
 import pandas as pd
 
 from statpitch import taxonomy
-from statpitch.data import club_elo as ce
+from statpitch.data.elo_steps import broken_steps, is_broken
 from statpitch.decision.market_engine import MarketBook
 from statpitch.models import knockout
 from statpitch.models.dixon_coles import ScoreMatrix, score_matrix
@@ -324,9 +324,9 @@ def _latest_ratings(frame: pd.DataFrame) -> dict[str, float]:
     fourth-tier side ends up modelled as an equal of the club hosting it.
     """
     # A rating the source got wrong is no rating: the club gets the entrant prior.
-    steps = ce.broken_steps(frame)
-    newest = frame["valid_from"].max()
-    broken = [c for c in steps if ce.is_broken(steps, c, newest)]
+    steps = broken_steps(frame)
+    newest = pd.Timestamp(frame["valid_from"].max())
+    broken = [club for club in steps if is_broken(steps, club, newest)]
     frame = frame[~frame["clubelo_name"].isin(broken)]
     ordered = frame.sort_values("valid_from")
     ratings: dict[str, float] = {}

@@ -154,7 +154,10 @@ class EuropeanModel:
         return elo_rates.one_x_two(*self.predict(rows))
 
     def explanations_frame(self, rows: pd.DataFrame) -> pd.DataFrame:
-        """Both sides' contributions, in the layout of `explain.explanations_frame`."""
+        """Both sides' contributions, in the layout of `explain.explanations_frame`.
+
+        An input that nobody measured had no say, so it is not listed.
+        """
         records: list[dict[str, Any]] = []
         for side in SIDES:
             values = self.contributions(rows, side).to_numpy()
@@ -163,7 +166,8 @@ class EuropeanModel:
             shown["elo"] *= ELO_SCALE
             base = self.base_log_rate(rows, side)
             for i, match_id in enumerate(rows["match_id"]):
-                for rank, j in enumerate(np.argsort(-np.abs(values[i]), kind="stable")):
+                order = np.argsort(-np.abs(values[i]), kind="stable")
+                for rank, j in enumerate(j for j in order if values[i, j] != 0.0):
                     records.append({
                         "fixture_id": str(match_id),
                         "side": side,

@@ -75,7 +75,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 - [ ] **18. Champions League, Europa League and German cup fixtures and results** from ESPN.
   The Champions League returns on 19 January and the Europa League on 21 January, so this has a real deadline.
   *Done when* those matches appear on the site, unknown clubs are listed instead of guessed, and a broken ESPN reply publishes nothing wrong.
-- [ ] **19. European model.**
+- [x] **19. European model.**
   *Done when* it is compared with today's Elo formula on past seasons without using 2025/26. It goes live only if it is at least as good; otherwise the formula stays and the task still counts as done.
 - [ ] **20. Champions and Europa League picks.**
   *Done when* a match with a Pinnacle price is assessed, any pick is Experimental, and it settles against the last price before kickoff.

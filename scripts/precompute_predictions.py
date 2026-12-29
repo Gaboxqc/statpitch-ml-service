@@ -88,6 +88,23 @@ def _uefa_rows(assembled: pipeline.Assembled, model: GoalModel) -> pd.DataFrame:
     return rows if model.european is not None else rows.iloc[:0]
 
 
+def _predict(
+    model: GoalModel, rows: pd.DataFrame, uefa: pd.DataFrame
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Goal rates, rho and 1X2 probabilities, with the European model's for `uefa`."""
+    lambda_home, lambda_away = model.predict(rows)
+    probabilities = model.predict_one_x_two(rows)
+    # The fitted low-score correction travels with the rates it was fitted against;
+    # serving has none of its own.
+    rho = np.array([float(model.rho.get(str(c), 0.0)) for c in rows["competition_id"]])
+    if model.european is not None and not uefa.empty:
+        at = pd.Index(rows["match_id"]).get_indexer(uefa["match_id"])
+        lambda_home[at], lambda_away[at] = model.european.predict(uefa)
+        probabilities[at] = model.european.predict_one_x_two(uefa)
+        rho[at] = 0.0
+    return lambda_home, lambda_away, rho, probabilities
+
+
 def _with_start_elo(rows: pd.DataFrame, uefa: pd.DataFrame) -> pd.DataFrame:
     """Show the ratings a UEFA prediction was made from, not the latest ones."""
     if uefa.empty:
@@ -173,16 +190,7 @@ def main() -> int:
     rows = _fill_unrated(rows)[keep].reset_index(drop=True)
     uefa = uefa[uefa["match_id"].isin(rows["match_id"])].reset_index(drop=True)
 
-    lambda_home, lambda_away = model.predict(rows)
-    probabilities = model.predict_one_x_two(rows)
-    # The fitted low-score correction travels with the rates it was fitted against;
-    # serving has none of its own.
-    rho = np.array([float(model.rho.get(str(c), 0.0)) for c in rows["competition_id"]])
-    if model.european is not None and not uefa.empty:
-        at = pd.Index(rows["match_id"]).get_indexer(uefa["match_id"])
-        lambda_home[at], lambda_away[at] = model.european.predict(uefa)
-        probabilities[at] = model.european.predict_one_x_two(uefa)
-        rho[at] = 0.0
+    lambda_home, lambda_away, rho, probabilities = _predict(model, rows, uefa)
 
     # Rows carry canonical club names; the API and the card join on the fixture
     # list's own.

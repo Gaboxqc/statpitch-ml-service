@@ -151,7 +151,7 @@ you how much to trust the prediction.
 | value | meaning |
 |---|---|
 | `fitted_goal_model` | the trained model, using precomputed rolling-form features |
-| `rating_model` | the trained model's rating half, for a league pairing nobody precomputed |
+| `rating_model` | the part of the trained model that needs only ratings, for a league, Champions League or Europa League pairing nobody precomputed |
 | `elo-poisson` | fallback: goal rates derived from Elo ratings alone |
 
 `prediction_model_version` beside it names the version of whichever one answered.
@@ -471,6 +471,9 @@ multiplied by **1.333** — a 33% increase. It does **not** mean "+0.287 goals".
 - The baseline is the competition's own goal environment, so this reads as "this
   fixture is 1.33× its league's normal rate".
 - Only present when `prediction_source` is `fitted_goal_model`.
+- Champions League and Europa League matches have a model of their own with at most
+  three contributions: `elo_diff` (at the start of the season), `rate_goals_sup` and
+  `rate_price_sup`. One that wasn't measured is left out.
 
 ---
 

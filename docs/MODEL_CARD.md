@@ -918,8 +918,12 @@ now uses the ratings and the regression, which need no xgboost. Scored by
 | domestic cups | 337 | 0.9580 | 0.9665 |
 | continental cups | 388 | 0.9753 | **0.9431** |
 
-Cups keep the formula: it is clearly better in continental ties, and the domestic
-difference is half a standard error. `prediction_source` says which one answered.
+Domestic cups keep the formula: the difference is half a standard error.
+Continental cups had it until §15. `prediction_source` says which one answered.
+
+*Corrected 2026-12-29.* This section was read as saying that UEFA matches are
+predicted by the formula. Only `/predict` did that. Every UEFA match on the fixture
+list, which is what the website shows, got the league model.
 
 ### A stricter promotion gate
 
@@ -927,6 +931,57 @@ The gate accepted any candidate within one standard deviation of the spread betw
 seasons, about 0.018. That is wider than the whole distance between this model and
 the market, so it could not have refused a model that had lost everything. It now
 refits the incumbent on the same folds and compares match by match.
+
+---
+
+## 15. A model of its own for the Champions and Europa League
+
+*Added 2026-12-29.* `models/european.py`: a Poisson regression on three differences
+between the clubs, namely Club Elo at the start of the season, our own goals rating
+and our own price rating. Both sides share the coefficients. It learns from UEFA
+matches only, 2,283 of them since 2011/12, without qualifying rounds.
+
+It takes over the listed matches, unlisted pairings in `/predict`, and second legs.
+League predictions don't change.
+
+**Why Elo from 1 September.** Club Elo has been down since early September 2026, so
+no live match has a newer rating. The model learns from ratings of the same age.
+Every number for the formula below uses them too, unless it says otherwise.
+
+The inputs and settings were chosen on 2015/16 to 2021/22. The rule was fixed and
+committed before the later seasons were scored, once:
+
+| log-loss, each season predicted from earlier ones | 2015/16-2021/22, chosen on | 2022/23-2024/25, the check |
+|---|---|---|
+| matches | 1,046 | 842 |
+| league model, used until now | 0.9724 | 0.9619 |
+| Elo formula | 0.9580 | 0.9381 |
+| Elo formula with up-to-date ratings | 0.9559 | 0.9337 |
+| **European model** | **0.9475** | **0.9337** |
+
+- **Against the league model** the gain is 0.0282, 4.6 standard errors. That is what
+  users notice, and it is not luck.
+- **Against the formula** it is 0.0044 with a standard error of 0.0063. The rule asks
+  for "at least as good", and that is all this shows. With up-to-date ratings the
+  formula would have tied.
+- **The two cups differ.** It gained 0.0195 in the Champions League (424 matches) and
+  lost 0.0109 in the Europa League (418), each within about two standard errors. The
+  rule covered both cups together, so both get the model. Splitting them after seeing
+  this would be choosing by luck.
+
+2025/26 was neither scored nor learned from.
+
+Each retrain fits it again and repeats the comparison on the latest three seasons
+before the holdout. If the formula is better, the artifact carries the formula
+instead. The result is in MLflow under `european.`.
+
+**What it does not know.** 28 of the 72 matches listed in January 2027 have a club
+without a usable Club Elo rating, which counts as 1548. There are no past odds for these cups, so
+its distance to the market is unknown. When Club Elo answers again, `fetch-club-elo.yml`
+only fetches clubs it doesn't hold yet, so the ratings for 2027/28 need a refresh by
+then. A rating that moved more than 250 points in
+one step counts as unknown for a year: Shakhtar's lost 327 in July 2026 without a
+match.
 
 ---
 

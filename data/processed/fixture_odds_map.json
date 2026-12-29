@@ -23,22 +23,23 @@
       "Tottenham": "Tottenham Hotspur FC"
     },
     "POR.PRIMEIRA": {
-      "Arouca": "FC Arouca",
-      "Estrela": "CF Estrela da Amadora",
-      "Gil Vicente": "Gil Vicente FC",
-      "Maritimo": "CS Marítimo",
-      "Nacional": "CD Nacional",
-      "Porto": "FC Porto",
-      "Santa Clara": "CD Santa Clara",
-      "Sp Braga": "Sporting Clube de Braga"
+      "Alverca": "FC Alverca",
+      "Benfica": "Sport Lisboa e Benfica",
+      "Casa Pia": "Casa Pia AC",
+      "Estoril": "GD Estoril Praia",
+      "Famalicao": "FC Famalicão",
+      "Sp Lisbon": "Sporting Clube de Portugal"
     }
   },
   "curated": {
     "ENG.PL": {
       "Man City": "Manchester City FC",
       "Man United": "Manchester United FC"
+    },
+    "POR.PRIMEIRA": {
+      "Sp Lisbon": "Sporting Clube de Portugal"
     }
   },
   "unmatched": {},
-  "generated_at": "2026-12-29T08:22:03+00:00"
+  "generated_at": "2026-12-29T13:17:49+00:00"
 }

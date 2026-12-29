@@ -137,6 +137,19 @@ _NOISE_TOKENS = frozenset({
 #: `fixtures.parquet`. This is the same arrangement, for the same reason, as
 #: `club_elo.OPENFOOTBALL_ALIASES`.
 CLUB_ALIASES: dict[str, dict[str, str]] = {
+    # The Odds API's names. Checked on 2026-12-29 against all 36 clubs of each
+    # cup; the others match by themselves.
+    "UEFA.UCL": {
+        "Inter Milan": "FC Internazionale Milano",
+        "Manchester City": "Manchester City FC",
+        "Manchester United": "Manchester United FC",
+    },
+    "UEFA.UEL": {
+        "Lyon": "Olympique Lyonnais",
+        "Olympiakos Piraeus": "Olympiacos",
+        "Omonoia FC": "Omonia Nicosia",
+        "Rennes": "Stade Rennais FC 1901",
+    },
     "ENG.PL": {
         "Man City": "Manchester City FC",
         "Man United": "Manchester United FC",

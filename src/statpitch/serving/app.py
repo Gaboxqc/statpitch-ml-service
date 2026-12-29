@@ -1566,6 +1566,11 @@ def _fixture_rows(frame, *, with_predictions: bool) -> list[dict]:
             "format": record.get("format"),
             "date": None if date is None or pd.isna(date) else str(date.date()),
             "kickoff": record.get("kickoff") or None,
+            # The exact time, unlike `kickoff`, which is local time until a
+            # bookmaker confirms it. Cups only; null for every other match.
+            "kickoff_utc": (
+                stamp if isinstance(stamp := record.get("kickoff_utc"), str) else None
+            ),
             # False when the schedule published no kickoff time, which is how a
             # provisional matchday date announces itself. See §7 of docs/API.md.
             "date_confirmed": bool(record.get("date_confirmed", False)),

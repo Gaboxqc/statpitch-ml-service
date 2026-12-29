@@ -46,8 +46,8 @@ src/statpitch/
     football_data_live.py  Pre-match prices for upcoming fixtures, same publisher
     club_elo.py        As-of-date strength ratings, reported name reconciliation
     openfootball.py    Domestic cups + UCL/UEL, with ET and shootout columns kept apart
-    openligadb.py      Keyless DFB-Pokal fixtures, with the round parsed
-    odds_api.py        The six cups nothing free reaches; needs a key, /events is free
+    espn.py            UCL, UEL and DFB-Pokal matches and 90-minute results; no key
+    odds_api.py        The four other cups; needs a key, /events is free
     understat.py       Shot-based xG; club map derived from fixture identity
     identity.py        One name per club, whichever source spelled it
     store.py           Archive plus the current season's results; refuses to shrink
@@ -207,7 +207,7 @@ only ones the Decision Layer may operate on; see `odds_coverage` in
 | A | Live pre-match prices, keyed to the fixture list ([plan](docs/05_Gaps_and_Plan.md)) | done |
 | B | Card built from prices + predictions; slate routes read it | done |
 | C | Sharp-reference study — **no tradeable rule clears the 2-season bar** | done |
-| D | Cup fixtures: keyless OpenLigaDB + Odds API client for the other six | done |
+| D | Cup fixtures: ESPN for three cups + Odds API client for the other four | done |
 | E | Daily odds capture on its own schedule; model card corrected | done |
 | F | Pinnacle prices live; daily bets under an **experimental** rule | done |
 

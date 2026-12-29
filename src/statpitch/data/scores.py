@@ -6,8 +6,8 @@ and lines are only ever added, like the predictions themselves. A result that is
 corrected later adds a line, and the last line of a match counts:
 `performance.current`.
 
-Leagues only. Cup ties have no results this season in any source we read yet, and
-their closing price will come from somewhere else.
+Cup matches are scored on the 90-minute result, as they are predicted. They have no
+closing odds yet, so they never count in the comparison with the market.
 """
 
 from __future__ import annotations
@@ -104,7 +104,12 @@ def outcome(home_goals: int, away_goals: int) -> str:
 # --- what each match needs ----------------------------------------------------
 
 def published_kickoff(match: dict) -> datetime | None:
-    """The kickoff in the results file, which is UK time for every league."""
+    """The kickoff published with the result, or None.
+
+    Cup results carry it in UTC. The league files are in UK time for every league.
+    """
+    if isinstance(match.get("kickoff_utc"), str):
+        return datetime.fromisoformat(match["kickoff_utc"])
     clock = match.get("kickoff_local")
     if clock is None or pd.isna(clock):
         return None
@@ -174,6 +179,14 @@ def _find_results(
     return results, found
 
 
+def _cup_results(cups: pd.DataFrame) -> dict[str, dict]:
+    """fixture_id -> result. Only ESPN's results carry the id we predicted under."""
+    if "fixture_id" not in cups.columns:
+        return {}
+    finished = cups[cups["fixture_id"].notna() & cups["home_goals"].notna()]
+    return {str(match["fixture_id"]): match for match in finished.to_dict("records")}
+
+
 # --- scoring ------------------------------------------------------------------
 
 def _score(
@@ -230,6 +243,7 @@ def score_finished(
     scored: Iterable[dict],
     method_for: Callable[[str], Method],
     now: datetime,
+    cups: pd.DataFrame | None = None,
 ) -> Report:
     """Score every finished match that has news since its last line."""
     saved: dict[str, list[dict]] = defaultdict(list)
@@ -241,6 +255,10 @@ def score_finished(
 
     latest = {line["fixture_id"]: line for line in scored}
     results, found = _find_results(matches, fixtures, list(saved))
+    if cups is not None:
+        ties = _cup_results(cups)
+        results = [*results, *ties.values()]
+        found.update({fixture_id: ties[fixture_id] for fixture_id in saved if fixture_id in ties})
     wanted = {match["match_id"] for match in found.values()}
     prices = closing_prices(odds if odds.empty else odds[odds["match_id"].isin(wanted)])
     counted_matches = set()

@@ -16,9 +16,15 @@ double the day openfootball publishes one.
 from __future__ import annotations
 
 import importlib.util
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import pytest
+
+from statpitch.data import espn
+from statpitch.data.http import FetchError
+from statpitch.data.identity import ClubIndex
 
 
 def _load():
@@ -106,4 +112,101 @@ def test_an_unknown_source_ranks_last_rather_than_crashing():
 
 def test_every_priority_entry_is_a_source_something_actually_emits():
     """A typo here would silently demote a real source to unknown-rank."""
-    assert set(bf.SOURCE_PRIORITY) == {"openfootball", "openligadb", "odds_api"}
+    assert set(bf.SOURCE_PRIORITY) == {"espn", "openfootball", "odds_api"}
+
+
+# --- the cups from ESPN -------------------------------------------------------
+
+TODAY = date(2027, 1, 10)
+
+
+def _tie(home: str, away: str, event_id: str, day: int = 19, **changes) -> dict:
+    return {
+        "fixture_id": f"UEFA.UCL|2026-2027|league_phase|{home}|{away}",
+        "competition_id": "UEFA.UCL", "source": "espn",
+        "home_team": home, "away_team": away, "api_event_id": event_id,
+        "date": pd.Timestamp(2027, 1, day), "kickoff_utc": f"2027-01-{day}T20:00:00+00:00",
+        **changes,
+    }
+
+
+INTER = _tie("Internazionale", "Liverpool", "1")
+COMO = _tie("Como", "Paris Saint-Germain", "2")
+
+
+@pytest.fixture
+def cups(monkeypatch):
+    """Runs the ESPN step. `answers` is a reading or an error per competition."""
+    monkeypatch.setattr(espn, "Clubs", lambda: None)
+
+    def go(previous: list[dict], **answers):
+        def read(competition_id, first, last, *, session, clubs):
+            answer = answers.get(competition_id.replace(".", "_"), espn.Reading())
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        monkeypatch.setattr(espn, "read", read)
+        out = bf._espn_cups(
+            pd.DataFrame(previous), TODAY, date(2027, 1, 5), date(2027, 5, 10)
+        )
+        return [] if out.empty else sorted(out["api_event_id"])
+
+    return go
+
+
+def _reading(*ties: dict, seen: set[str] | None = None) -> espn.Reading:
+    ids = {tie["api_event_id"] for tie in ties}
+    return espn.Reading(scheduled=pd.DataFrame(ties), seen=ids | (seen or set()))
+
+
+@pytest.mark.parametrize("error", [FetchError("down"), espn.EspnError("not a scoreboard")])
+def test_a_failed_cup_keeps_its_last_matches_and_the_others_are_updated(cups, error):
+    europa = _tie("Lyon", "Celtic", "9", competition_id="UEFA.UEL")
+    assert cups([INTER, COMO], UEFA_UCL=error, UEFA_UEL=_reading(europa)) == ["1", "2", "9"]
+
+
+def test_a_match_missing_from_a_shortened_reply_stays(cups, caplog):
+    assert cups([INTER, COMO], UEFA_UCL=_reading(INTER)) == ["1", "2"]
+    assert COMO["fixture_id"] in caplog.text
+
+
+def test_a_match_that_was_played_or_postponed_leaves_the_list(cups):
+    assert cups([INTER, COMO], UEFA_UCL=_reading(INTER, seen={"2"})) == ["1"]
+
+
+def test_a_match_with_a_new_id_is_not_listed_twice(cups):
+    renumbered = {**COMO, "api_event_id": "3"}
+    assert cups([INTER, COMO], UEFA_UCL=_reading(INTER, renumbered)) == ["1", "3"]
+
+
+def test_an_old_match_from_another_source_is_not_kept(cups):
+    """The Odds API listed these cups before, under names we didn't recognise."""
+    before = {**COMO, "source": "odds_api"}
+    assert cups([before], UEFA_UCL=FetchError("down")) == []
+
+
+def _named(cup: dict, listed: list[dict], previous: list[dict]) -> tuple[str, str]:
+    row = bf._use_league_names(
+        pd.DataFrame([cup]), pd.DataFrame(listed), pd.DataFrame(previous), ClubIndex.load()
+    ).iloc[0]
+    assert row["fixture_id"] == cup["fixture_id"], "a published id must never change"
+    return row["home_team"], row["away_team"]
+
+
+SERIE_A = {"competition_id": "ITA.SERIEA", "home_team": "FC Internazionale Milano",
+           "away_team": "AS Roma"}
+
+
+def test_a_club_is_shown_under_its_leagues_name():
+    assert _named(INTER, [SERIE_A], []) == ("FC Internazionale Milano", "Liverpool")
+
+
+def test_a_shown_name_stays_when_its_league_is_missing():
+    before = {**INTER, "home_team": "FC Internazionale Milano"}
+    assert _named(INTER, [], [before]) == ("FC Internazionale Milano", "Liverpool")
+
+
+def test_a_name_from_another_cup_is_not_a_league_name():
+    cup = {**SERIE_A, "competition_id": "ITA.COPPA_ITALIA", "home_team": "Inter Milan"}
+    assert _named(INTER, [cup], []) == ("Internazionale", "Liverpool")

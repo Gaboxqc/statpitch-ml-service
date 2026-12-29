@@ -2,6 +2,9 @@
 
     python scripts/map_fixture_clubs.py
 
+Run by hand when new clubs appear, at the start of a season or after a new
+source. No scheduled job runs it.
+
 openfootball writes the formal registered name — "Manchester City FC",
 "FC Bayern München" — while Club Elo uses short forms: "Man City", "Bayern".
 Without a mapping, a fixture list looks fine and predicts badly: the club falls
@@ -43,6 +46,7 @@ import pandas as pd
 
 from statpitch import paths, taxonomy
 from statpitch.data import club_elo as ce
+from statpitch.data.identity import ClubIndex
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 log = logging.getLogger("map_fixture_clubs")
@@ -79,7 +83,13 @@ def main() -> int:
     # The competition_id prefix is the Club Elo country code already.
     names: dict[str, str | None] = {}
     league_clubs: set[str] = set()
+    cup_clubs: set[str] = set()
     for row in fixtures.itertuples():
+        if row.source == "espn":
+            # Handled below. "UEFA" is not a country, and a club in both a cup and
+            # a league would lose the country that its league gives it.
+            cup_clubs.update({str(row.home_team), str(row.away_team)})
+            continue
         country = str(row.competition_id).split(".")[0]
         names[str(row.home_team)] = country
         names[str(row.away_team)] = country
@@ -97,6 +107,14 @@ def main() -> int:
         if name in names
     }
     mapping.update(curated_used)
+
+    # ESPN's names were checked by hand when they were added to `data.identity`,
+    # so they need no matching by country.
+    index, rated = ClubIndex.load(), set(roster["clubelo_name"])
+    for name in sorted(cup_clubs - set(mapping)):
+        names.setdefault(name, None)
+        if index.canonical(name) in rated:
+            mapping[name] = index.canonical(name)
 
     still_missing = sorted(set(names) - set(mapping))
     missing_league = sorted(set(league_clubs) - set(mapping))

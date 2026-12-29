@@ -127,6 +127,9 @@ def correct_dates(fixtures: pd.DataFrame, keyed: pd.DataFrame) -> tuple[pd.DataF
         out.at[index, "date"] = stamp.normalize()
         out.at[index, "kickoff"] = stamp.strftime("%H:%M")
         out.at[index, "date_confirmed"] = True
+        if out.get("source") is not None and out.at[index, "source"] == "espn":
+            # Shown to people, so it must not contradict the time above.
+            out.at[index, "kickoff_utc"] = stamp.isoformat(timespec="seconds") + "+00:00"
         stats["confirmed"] += 1
     return out, stats
 

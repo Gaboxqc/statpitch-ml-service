@@ -17,6 +17,7 @@ import logging
 import pandas as pd
 
 from statpitch import paths
+from statpitch.data import espn
 from statpitch.data import saved_predictions as sp
 from statpitch.env import load_dotenv
 
@@ -36,10 +37,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     predictions = pd.read_parquet(path)
 
-    events, failed = sp.fetch_events(sorted(predictions["competition_id"].unique()))
+    # The cups' kickoffs come with their fixture list, so they need no request.
+    events, failed = sp.fetch_events(
+        sorted(set(predictions["competition_id"].unique()) - set(espn.LEAGUES))
+    )
     if failed:
         log.error("no kickoff times for %s", ", ".join(failed))
     starts = sp.kickoffs(events, predictions)
+    if paths.fixtures_file().exists():
+        starts |= sp.listed_kickoffs(pd.read_parquet(paths.fixtures_file()))
 
     # Read after the requests, which can take a while: it decides what is too late.
     now = sp.utc_now()

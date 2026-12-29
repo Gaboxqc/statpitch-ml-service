@@ -116,8 +116,10 @@ Today the settled bets and results are for Pro accounts only.
 **Closing price source:** football-data.co.uk for the leagues, as now. For cups, the last Pinnacle price saved within 3 hours of kickoff. If there is none, the pick settles without a closing-price result.
 
 **gabox-api, additive migrations, each with the task that needs it**
-- new table `statpitch_performance` (task 14): scope and key (the total, a competition or a model version), matches, model and market log loss, Brier, gap to the market, margin of error, minimum reached, updated at. The pick results and evidence join it once task 16 defines them.
-- `statpitch_selection.evidence` and `statpitch_fixture.explanation_text`, both nullable
+- new table `statpitch_performance` (task 14): scope and key (the total, a competition or a model version), matches, model and market log loss, Brier, gap to the market, margin of error, minimum reached, updated at.
+- new table `statpitch_pick_performance` (task 17): one row for Proven and one for Experimental, with the pick results from `/performance`. A table of its own because it holds other numbers than the one above.
+- `statpitch_selection.evidence` and `.shown` (task 17) and `statpitch_fixture.explanation_text`, all nullable
+- `statpitch_settled_bet` allows two different picks on one match (task 17). Before, the second was never settled.
 
 ## 5. API contracts
 
@@ -131,11 +133,12 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 **gabox-api (Vercel)**
 - `GET /statpitch/performance`: public, totals only
 - existing pick and fixture routes gain the same new fields, behind today's tier rules
-- `/statpitch/bets/today` must also include experimental picks. Today it, the stats, the match pages and the settlement all select on `stake_fraction > 0`, which would hide them.
+- `/statpitch/bets/today`: experimental picks come in a list of their own, `experimental`. `bets`, `count` and `total_exposure` stay about picks with a stake, so nobody takes one for a recommendation. `prices_checked` counts today's outcomes with a real bookmaker price.
+- `/statpitch/stats` and `/statpitch/ledger`: a fourth series, `experimental`, with the settled Experimental picks that were shown. Never added to `rule`.
 
 **Website**
 - Track Record: public totals, with Proven and Experimental shown separately
-- Bets: an "Experimental, no recommended stake" label
+- Bets: a Proven or Experimental label on every pick, the Experimental ones in a section of their own without a stake, and "No bet today" when there is none
 - Match page: the written explanation, shown as plain text
 
 ## 6. Main flows

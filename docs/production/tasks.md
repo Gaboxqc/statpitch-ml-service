@@ -77,7 +77,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
   *Done when* those matches appear on the site, unknown clubs are listed instead of guessed, and a broken ESPN reply publishes nothing wrong.
 - [x] **19. European model.**
   *Done when* it is compared with today's Elo formula on past seasons without using 2025/26. It goes live only if it is at least as good; otherwise the formula stays and the task still counts as done.
-- [ ] **20. Champions and Europa League picks.**
+- [ ] **20. Champions and Europa League picks**, and the German cup (added by Gabox on 2026-12-29).
   *Done when* a match with a Pinnacle price is assessed, any pick is Experimental, and it settles against the last price before kickoff.
 - [ ] **21. Conference League.** Repeats tasks 18 to 20 for the third cup.
   *Done when* its matches, predictions and picks appear. If Pinnacle doesn't price it, the site says so.

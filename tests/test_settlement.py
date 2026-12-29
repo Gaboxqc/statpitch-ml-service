@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pandas as pd
 import pytest
 
+from statpitch.data import closing_odds, performance
 from statpitch.decision import clv_tracker as clv
 from statpitch.ops import jobs
 
@@ -56,11 +57,13 @@ def odds():
     )
 
 
-def _settle(ledger_path, results, odds, *entries, now=LATER):
+def _settle(ledger_path, results, odds, *entries, now=LATER, own_prices=()):
     ledger = clv.BetLedger(ledger_path)
     for entry in entries:
         ledger.append(entry)
-    outcome = jobs.settle_ledger(now=now, ledger_path=ledger_path, results=results, odds=odds)
+    outcome = jobs.settle_ledger(
+        now=now, ledger_path=ledger_path, results=results, odds=odds, own_prices=list(own_prices)
+    )
     return outcome, clv.BetLedger(ledger_path).entries
 
 
@@ -140,3 +143,103 @@ def test_a_pick_nobody_priced_keeps_its_result_out_of_the_averages(
     report = clv.report(entries)
     assert report.n == 1
     assert report.mean_clv == pytest.approx(1.50 / 1.44 - 1)
+
+
+# --- cups ---------------------------------------------------------------------
+
+TIE = "UEFA.UCL|2026-2027|round_of_16|Internazionale|Liverpool"
+#: Averages without a margin, so the fair chances are 50%, 25% and 25%.
+CLOSE = {
+    "fixture_id": TIE, "captured_at": "2026-12-18T19:30:00+00:00",
+    "average": {"home": 2.0, "draw": 4.0, "away": 4.0},
+    "best": {"home": 2.1, "draw": 4.4, "away": 4.5},
+}
+
+
+def _cup_pick(selection="1x2_draw", fixture=TIE, competition="UEFA.UCL"):
+    return clv.flag(
+        fixture_id=fixture, competition_id=competition, selection=selection,
+        market_family="1x2", odds_taken=4.84, price_source=clv.PriceSource.BEST, p_model=0.24,
+        q_fair=0.24, grade="C", stake_fraction=0.0, kelly_lambda=0.25, w=0.0,
+        config_version="test", evidence=clv.Evidence.EXPERIMENTAL, shown=True, now=FLAGGED,
+    )
+
+
+@pytest.fixture
+def ties(results):
+    """1-1 after 90 minutes and 2-1 after extra time, beside a league result."""
+    tie = {
+        "match_id": "t1", "competition_id": "UEFA.UCL", "season": "2026-2027",
+        "date": pd.Timestamp("2026-12-18"), "home_team": "Internazionale",
+        "away_team": "Liverpool", "home_goals": 1, "away_goals": 1,
+        "home_goals_aet": 2, "away_goals_aet": 1,
+        "fixture_id": TIE, "kickoff_utc": "2026-12-18T20:00:00+00:00",
+    }
+    return pd.concat([results, pd.DataFrame([tie])], ignore_index=True)
+
+
+def test_a_cup_pick_settles_on_90_minutes_and_our_own_closing_price(ledger_path, ties, odds):
+    """By hand: a draw at 25% that was 24% when picked gained 0.25 / 0.24 - 1 = 4.17%.
+    One unit at 4.84 returns 3.84."""
+    outcome, (entry,) = _settle(ledger_path, ties, odds, _cup_pick(), own_prices=[CLOSE])
+    assert (entry.result, entry.odds_closing, entry.closing_captured_at) == (
+        "won", 4.4, "2026-12-18T19:30:00+00:00"
+    )
+    assert entry.gain == pytest.approx(0.25 / 0.24 - 1)
+    assert entry.unit_profit == pytest.approx(3.84)
+    assert entry.profit == 0
+    assert outcome.counts["settled"] == 1 and outcome.warnings == []
+
+
+def test_the_side_that_won_in_extra_time_still_lost_the_bet(ledger_path, ties, odds):
+    _, (entry,) = _settle(ledger_path, ties, odds, _cup_pick("1x2_home"), own_prices=[CLOSE])
+    assert entry.result == "lost"
+
+
+@pytest.mark.parametrize("captured", [
+    None, "2026-12-18T10:00:00+00:00", "2026-12-18T20:05:00+00:00",
+])
+def test_a_cup_pick_without_a_closing_price_gets_its_result_only(
+    ledger_path, ties, odds, captured
+):
+    """Nothing saved, saved too early, or saved during the match."""
+    prices = [{**CLOSE, "captured_at": captured}] if captured else []
+    outcome, (entry,) = _settle(ledger_path, ties, odds, _cup_pick(), own_prices=prices)
+    assert entry.result == "won"
+    assert (entry.odds_closing, entry.closing_captured_at, entry.gain) == (None, None, None)
+    assert "Is the odds timer on?" in outcome.warnings[0]
+    total = performance.pick_totals([entry])
+    assert (total["picks"], total["settled"], total["without_closing_price"]) == (1, 0, 1)
+    assert total["average_gain"] is None and total["profit_units"] is None
+
+
+def test_a_cup_match_without_a_result_stays_pending(ledger_path, results, odds):
+    outcome, (entry,) = _settle(ledger_path, results, odds, _cup_pick(), own_prices=[CLOSE])
+    assert not entry.is_settled
+    assert outcome.counts["unresolved"] == 1
+
+
+def test_a_league_and_a_cup_pick_settle_together_and_only_once(ledger_path, ties, odds):
+    _, entries = _settle(ledger_path, ties, odds, _entry(), _cup_pick(), own_prices=[CLOSE])
+    assert [e.odds_closing for e in entries] == [1.44, 4.4]
+    assert entries[0].closing_captured_at is None
+    before = ledger_path.read_bytes()
+    jobs.settle_ledger(
+        now=LATER, ledger_path=ledger_path, results=ties, odds=odds, own_prices=[]
+    )
+    assert ledger_path.read_bytes() == before
+
+
+def test_the_stored_results_carry_what_a_cup_pick_needs(tmp_path, monkeypatch, ties):
+    """The job reads its own files here, as on GitHub."""
+    monkeypatch.setenv("STATPITCH_DATA", str(tmp_path))
+    (tmp_path / "processed").mkdir()
+    ties.iloc[:1].drop(columns=["fixture_id", "kickoff_utc"]).to_parquet(
+        tmp_path / "processed" / "matches_clean.parquet"
+    )
+    ties.iloc[1:].to_parquet(tmp_path / "processed" / "cup_matches.parquet")
+    path = tmp_path / "ledger.jsonl"
+    clv.BetLedger(path).append(_cup_pick())
+    closing_odds.append([CLOSE], FLAGGED)
+    assert jobs.settle_ledger(now=LATER, ledger_path=path).counts["settled"] == 1
+    assert clv.BetLedger(path).entries[0].odds_closing == 4.4

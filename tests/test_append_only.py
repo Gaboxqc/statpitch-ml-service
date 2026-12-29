@@ -153,6 +153,15 @@ def test_picks_can_be_added_and_settled(repo):
     assert repo.run() == 0
 
 
+def test_when_the_closing_price_was_saved_is_part_of_settling(repo):
+    """Also on a pick recorded before that field existed, but only once."""
+    for pick in (PICK, {**PICK, "closing_captured_at": None}):
+        done = {**pick, "result": "won", "profit": 0.0, "closing_captured_at": "19:30"}
+        assert check._settles(pick, done)
+        assert not check._settles(pick, {**done, "result": None})
+        assert not check._settles(done, {**done, "closing_captured_at": "19:45"})
+
+
 @pytest.mark.parametrize("line", [
     json.dumps({**PICK, "odds_taken": 2.5}),
     json.dumps({**json.loads(DONE), "odds_taken": 2.5}),

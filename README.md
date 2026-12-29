@@ -187,8 +187,8 @@ Tests are all offline.
 Covers the Premier League, LaLiga, Bundesliga, Serie A, Ligue 1 and — since
 2026-09 — the Primeira Liga, Eredivisie and Süper Lig, plus five domestic cups
 and UCL/UEL. The eight leagues are the ones with free closing odds and so the
-only ones the Decision Layer may operate on; see `odds_coverage` in
-`data/competitions.json`.
+only ones where a pick can have a stake; see `odds_coverage` in
+`data/competitions.json`. UCL, UEL and the DFB-Pokal get Experimental picks only.
 
 | Layer | Item | Status |
 |---|---|---|

@@ -25,6 +25,13 @@ on:
   schedule:
     - cron: "0 5 * * *"
   workflow_dispatch:
+    inputs:
+      # One credit each. For a look at what the bookmakers offer before the daily
+      # run gets there, which is three days before a match.
+      competitions:
+        description: "Only these competitions, however far away (e.g. UEFA.UCL UEFA.UEL)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -57,7 +64,11 @@ jobs:
 
       # Keyless. football-data.co.uk publishes the fixture prices without a
       # credential, which is why this can run daily without a budget to protect.
+      #
+      # Skipped when only some competitions are asked for. Its newer rows carry no
+      # Pinnacle price, so they would take the day's picks off every league's card.
       - name: Capture pre-match prices
+        if: ${{ !inputs.competitions }}
         run: python scripts/collect_live_odds.py
 
       # The keyed source, and the only one carrying Pinnacle — the reference
@@ -85,7 +96,14 @@ jobs:
         continue-on-error: true
         env:
           STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
-        run: python scripts/collect_odds_api.py
+          ONLY: ${{ inputs.competitions }}
+        run: |
+          read -ra only <<< "$ONLY"
+          if [ "${#only[@]}" -gt 0 ]; then
+            python scripts/collect_odds_api.py --horizon-days -1 --competitions "${only[@]}"
+          else
+            python scripts/collect_odds_api.py
+          fi
 
       # Immediately after, so the card reflects the prices just captured rather
       # than last week's. flag-card.yml reads this next.

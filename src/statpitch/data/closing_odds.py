@@ -39,6 +39,11 @@ RESERVE = 10
 
 _SELECTIONS = ("home", "draw", "away")
 
+#: Competitions whose closing price is the one saved here. No archive publishes
+#: one for a cup. Each also needs a source for its results (`espn.LEAGUES`), or a
+#: pick on it could never be settled.
+CUPS = ("UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL")
+
 
 def month_file(when: datetime, directory: Path | None = None) -> Path:
     return (directory or paths.closing_odds_dir()) / f"{when:%Y-%m}.jsonl"
@@ -57,6 +62,24 @@ def load(directory: Path | None = None) -> list[dict]:
 def _utc(stamp: object) -> datetime | None:
     parsed = pd.to_datetime(stamp, utc=True, errors="coerce")
     return None if pd.isna(parsed) else parsed.to_pydatetime()
+
+
+def closing_price(
+    records: list[dict], fixture_id: str, kickoff: datetime
+) -> dict | None:
+    """The last price saved for a match within `WINDOW` of its kickoff, or None.
+
+    `kickoff` is the one published with the result, not the one on the record. A
+    match brought forward would otherwise close at a price taken during play.
+    """
+    usable = [
+        (when, record) for record in records
+        if record["fixture_id"] == fixture_id
+        and record["average"] and record["best"]
+        and (when := _utc(record["captured_at"])) is not None
+        and kickoff - WINDOW <= when < kickoff
+    ]
+    return max(usable, key=lambda pair: pair[0])[1] if usable else None
 
 
 def needs_price(events: list[dict], records: list[dict], now: datetime) -> list[dict]:

@@ -145,6 +145,8 @@ def pick_totals(entries: Iterable[LedgerEntry]) -> dict[str, Any]:
     return {
         "picks": len(entries),
         "settled": len(settled),
+        # Finished, but no price was saved near kickoff, so they are in no average.
+        "without_closing_price": sum(e.is_settled and e.gain is None for e in entries),
         "average_gain": _mean([gain for _, gain, _ in settled]),
         "gain_margin": _gain_margin([(fixture, gain) for fixture, gain, _ in settled]),
         "profit_units": round(sum(profits), DECIMALS) if profits else None,

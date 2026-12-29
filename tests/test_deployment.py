@@ -563,6 +563,16 @@ def test_the_capture_rebuilds_the_card_it_just_repriced():
     assert text.index("collect_live_odds.py") < text.index("build_card.py")
 
 
+def test_a_capture_of_chosen_competitions_leaves_the_leagues_alone():
+    """Newer free rows have no Pinnacle price, so they would hide the day's picks.
+    The input reaches the shell as a variable, never as part of the script."""
+    text = _workflow("capture-odds.yml")
+    free_step = "run: python scripts/collect_live_odds.py"
+    assert "if: ${{ !inputs.competitions }}\n        " + free_step in text
+    assert text.count("inputs.competitions") == 2
+    assert "ONLY: ${{ inputs.competitions }}" in text
+
+
 def test_refresh_commits_every_artifact_it_writes():
     """It listed three while refresh_fixtures wrote seven.
 

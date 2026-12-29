@@ -208,7 +208,8 @@ def test_a_gain_worked_out_by_hand():
         pick("d", None),
     ])
     assert total == {
-        "picks": 4, "settled": 3, "average_gain": 0.02, "gain_margin": 0.02,
+        "picks": 4, "settled": 3, "without_closing_price": 0,
+        "average_gain": 0.02, "gain_margin": 0.02,
         "profit_units": 0.0, "average_return": 0.0, "minimum_reached": False,
     }
 
@@ -263,7 +264,8 @@ def test_pick_filters(ask, picks):
 
 def test_no_picks_is_zero_and_no_marks(ask):
     assert ask([]).json()["picks"]["proven"] == {
-        "picks": 0, "settled": 0, "average_gain": None, "gain_margin": None,
+        "picks": 0, "settled": 0, "without_closing_price": 0,
+        "average_gain": None, "gain_margin": None,
         "profit_units": None, "average_return": None, "minimum_reached": False,
     }
 

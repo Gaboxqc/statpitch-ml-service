@@ -116,6 +116,9 @@ class LedgerEntry:
     # --- filled by settlement -------------------------------------------
     odds_closing: float | None = None
     closing_price_source: str | None = None
+    #: When that price was saved. Only for a cup, which closes at our own price:
+    #: a league's comes from an archive that doesn't say.
+    closing_captured_at: str | None = None
     result: str | None = None
     clv_pct: float | None = None
     clv_prob: float | None = None
@@ -207,6 +210,7 @@ def settle(
     closing_price_source: PriceSource,
     result: Result,
     q_fair_closing: float | None = None,
+    closing_captured_at: str | None = None,
 ) -> LedgerEntry:
     """Fill closing price, result and CLV (FR-26).
 
@@ -233,12 +237,24 @@ def settle(
 
     entry.odds_closing = float(odds_closing)
     entry.closing_price_source = str(closing_price_source)
+    entry.closing_captured_at = closing_captured_at
     entry.result = str(result)
     entry.clv_pct = entry.odds_taken / float(odds_closing) - 1.0
     if q_fair_closing is not None and not math.isnan(entry.q_fair):
         # CLV in probability points (FR-26). Reported alongside the percentage
         # because the two disagreeing is the signature of a unit mismatch.
         entry.clv_prob = float(q_fair_closing) - entry.q_fair
+    entry.profit = entry.stake_fraction * _profit_multiplier(result, entry.odds_taken)
+    return entry
+
+
+def settle_without_closing(entry: LedgerEntry, result: Result) -> LedgerEntry:
+    """Record the result of a pick whose closing price was never saved.
+
+    It has no gain, so it stays out of every average. An older price in its place
+    would pass for the closing one and say nothing about it.
+    """
+    entry.result = str(result)
     entry.profit = entry.stake_fraction * _profit_multiplier(result, entry.odds_taken)
     return entry
 

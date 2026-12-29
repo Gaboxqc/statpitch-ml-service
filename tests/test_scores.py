@@ -283,17 +283,37 @@ def tie(fixture_id: str = TIE, **changes) -> pd.DataFrame:
     }])
 
 
-def score_cup(cups, *lines, now=NEXT_DAY):
+def score_cup(cups, *lines, now=NEXT_DAY, own_prices=()):
     saved = lines or (prediction(fixture_id=TIE, competition_id="UEFA.UCL"),)
     return scores.score_finished(
-        saved, result(), closing(), pd.DataFrame(), [], lambda _: "proportional", now, cups=cups
+        saved, result(), closing(), pd.DataFrame(), [], lambda _: "proportional", now, cups=cups,
+        own_prices=own_prices,
     )
 
 
-def test_a_cup_match_is_scored_on_90_minutes_and_without_the_market():
-    """1-1 after 90 minutes and 2-1 after extra time is a draw: -ln(0.3)."""
-    (record,) = score_cup(tie()).records
+def near_kickoff(captured_at: datetime) -> dict:
+    prices = dict(zip(scores.OUTCOMES, PRICES, strict=True))
+    return {
+        "fixture_id": TIE, "captured_at": captured_at.isoformat(),
+        "average": prices, "best": prices,
+    }
+
+
+def test_a_cup_match_is_scored_on_90_minutes_next_to_our_own_closing_price():
+    """1-1 after 90 minutes and 2-1 after extra time is a draw: -ln(0.3), and the
+    bookmakers' -ln(3/11)."""
+    (record,) = score_cup(tie(), own_prices=[near_kickoff(at("14:20"))]).records
     assert (record["fixture_id"], record["result"]) == (TIE, "draw")
+    assert record["log_loss"] == pytest.approx(-math.log(0.3), abs=1e-6)
+    assert record["market_log_loss"] == pytest.approx(-math.log(3 / 11), abs=1e-6)
+    assert record["closing_source"] == "The Odds API average"
+
+
+@pytest.mark.parametrize("own_prices", [
+    [], [near_kickoff(at("11:59"))], [near_kickoff(at("15:01"))],
+], ids=["none", "too early", "during the match"])
+def test_a_cup_match_without_a_closing_price_is_scored_without_the_market(own_prices):
+    (record,) = score_cup(tie(), own_prices=own_prices).records
     assert record["log_loss"] == pytest.approx(-math.log(0.3), abs=1e-6)
     assert record["market_log_loss"] is None and record["closing_source"] is None
 

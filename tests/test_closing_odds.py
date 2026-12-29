@@ -10,7 +10,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from statpitch.data import closing_odds, odds_api
+from statpitch import taxonomy
+from statpitch.data import closing_odds, espn, odds_api
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
@@ -317,3 +318,54 @@ def test_the_saved_file_is_plain_json_lines(run):
     run(FakeApi([match("Arsenal", "Chelsea", at("15:00"))]), at("14:10"))
     lines = closing_odds.month_file(at("14:10")).read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["home"] for line in lines] == ["Arsenal"]
+
+
+# --- the price a cup match closes at --------------------------------------------
+
+TIE, KICKOFF = "UEFA.UCL|2026-2027|league_phase|Inter|Liverpool", at("20:00")
+
+
+def saved(captured: datetime, fixture_id: str | None = TIE, **changes) -> dict:
+    prices = {"home": 2.0, "draw": 3.4, "away": 4.0}
+    return {
+        "fixture_id": fixture_id, "captured_at": captured.isoformat(),
+        "kickoff_utc": KICKOFF.isoformat(), "average": prices, "best": prices, **changes,
+    }
+
+
+@pytest.mark.parametrize(("clock", "counts"), [
+    ("16:59", False), ("17:01", True), ("19:59", True), ("20:00", False), ("20:01", False),
+])
+def test_a_closing_price_is_from_the_last_three_hours_and_before_kickoff(clock, counts):
+    record = saved(at(clock))
+    assert closing_odds.closing_price([record], TIE, KICKOFF) == (record if counts else None)
+
+
+def test_the_last_price_counts_whatever_the_order():
+    early, late = saved(at("17:30")), saved(at("19:20"))
+    for records in ([early, late], [late, early]):
+        assert closing_odds.closing_price(records, TIE, KICKOFF) is late
+
+
+def test_a_price_taken_during_a_match_that_was_brought_forward_is_refused():
+    """The record still says 20:00. The result says it started at 18:00."""
+    during, before = saved(at("19:20")), saved(at("17:20"))
+    assert closing_odds.closing_price([during], TIE, at("18:00")) is None
+    assert closing_odds.closing_price([before, during], TIE, at("18:00")) is before
+
+
+def test_other_matches_and_incomplete_prices_are_skipped():
+    complete = saved(at("18:00"))
+    records = [
+        complete, saved(at("19:00"), "another"), saved(at("19:00"), None),
+        saved(at("19:30"), average=None, best=None),
+    ]
+    assert closing_odds.closing_price(records, TIE, KICKOFF) is complete
+
+
+def test_every_cup_that_closes_here_has_results_prices_and_no_archive():
+    """Without all three its picks would never settle, or settle twice over."""
+    for cup in closing_odds.CUPS:
+        assert cup in espn.LEAGUES and cup in odds_api.SPORT_KEYS
+        competition = taxonomy.get(cup)
+        assert competition.live_odds_coverage and not competition.benchmark_coverage

@@ -7,3 +7,18 @@
 **Why:** No account or limit that can be withdrawn, and no cost.
 
 **Cost:** Plainer writing than a large hosted model. The checker can't catch a false claim that has no number or name.
+
+**Result, 2026-12-29 (task 24): Gemma 4 E4B writes them.** Decided by Gabox after a blind reading of 20 matches: 20 to 0 against a fixed template.
+
+Three models wrote 100 texts each about the same coming matches, on GitHub's free machine ([run](https://github.com/Gaboxqc/statpitch-ml-service/actions/runs/52613730633)). The limits were set before the test.
+
+| Model | Contradicts the facts (limit 0) | Number or club not in the facts (limit 10) | 42 matches, our busiest day (limit 30 min) |
+|---|---|---|---|
+| **Gemma 4 E4B** (Google, 5.2 GB) | 0 | 0 | 6 min |
+| Granite 4.2 3B (IBM) | 14 | 6 | 6 min |
+| MiniCPM5-2B (OpenBMB) | 3 | 6 | 2 min |
+
+- **What the test can't show:** 100 clean texts leave room for an error rate of up to about 3%.
+- **Known weaknesses of Gemma:** it left out the main reason once, gave only one of the three chances in 21 texts, and mixes "favor" with "favourite".
+- **The facts decide the quality.** Every contradiction Gemma made in practice went away once the reasons were grouped by club. `models/match_facts.py` builds those facts.
+- **Pinned for the test:** llama.cpp b13800 and `google/gemma-4-E4B-it-qat-q4_0-gguf` at revision `4b4a2c1d584be7264f87aac328a1bc739ce81b6c`, both checked by checksum. Both are free to use commercially.

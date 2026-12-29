@@ -84,7 +84,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 ## E. Alerts (R5)
 
-- [ ] **22. Broken-job alerts.** Missing results, failed or silent jobs, missing keys.
+- [x] **22. Broken-job alerts** ([PR 92](https://github.com/Gaboxqc/statpitch-ml-service/pull/92)). Missing results, failed or silent jobs, missing keys.
   *Done when* triggering each one on purpose opens one GitHub issue, and a second run updates that issue.
 - [ ] **23. Model alerts.** Emptier inputs than in training, and accuracy that drops by more than chance explains.
   *Done when* both fire on a planted problem, and neither fires when replayed on a past normal season.

@@ -1,0 +1,237 @@
+"""The facts a written explanation may use (R6).
+
+A wrong reason is worse here than in a chart: it becomes a sentence about two clubs.
+So these check the direction of a reason, that the reasons add up, and that a missing
+value stays missing.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from statpitch.models import match_facts as mf
+from statpitch.models import training
+from statpitch.models.european import EuropeanModel
+
+FEATURES = ["rate_goals_home", "rate_goals_away", "rate_price_sup", "rest_diff"]
+
+
+@pytest.fixture(scope="module")
+def played() -> pd.DataFrame:
+    """Two leagues in which home clubs have the better numbers, as in real ones."""
+    rng = np.random.default_rng(11)
+    n = 1200
+    home, away = np.exp(rng.normal(0.4, 0.3, n)), np.exp(rng.normal(0.1, 0.3, n))
+    return pd.DataFrame({
+        "season": rng.choice(["2022-2023", "2023-2024", "2024-2025"], n),
+        "competition_id": rng.choice(["ENG.PL", "GER.BUNDESLIGA"], n),
+        "rate_goals_home": home,
+        "rate_goals_away": away,
+        "rate_price_sup": np.log(home / away) + rng.normal(0, 0.1, n),
+        "rest_diff": rng.normal(0, 2, n),
+        "home_goals": rng.poisson(home),
+        "away_goals": rng.poisson(away),
+    }).assign(result=lambda d: np.select(
+        [d.home_goals > d.away_goals, d.home_goals == d.away_goals], ["H", "D"], "A"
+    ))
+
+
+@pytest.fixture(scope="module")
+def model(played):
+    return training.fit_model(played, FEATURES)
+
+
+def _prediction(**changes) -> dict:
+    return {
+        "fixture_id": "ENG.PL|2026-2027|Arsenal FC|Leeds United FC",
+        "competition_id": "ENG.PL",
+        "home_team": "Arsenal FC", "away_team": "Leeds United FC",
+        "prob_home": 0.62, "prob_draw": 0.21, "prob_away": 0.17,
+        "lambda_home": 2.04, "lambda_away": 0.96,
+    } | changes
+
+
+def _row(**changes) -> dict:
+    return {
+        "home_matches_played": 60, "home_goals_for_10": 2.1, "home_goals_against_10": 0.8,
+        "away_matches_played": 60, "away_goals_for_10": 1.0, "away_goals_against_10": 1.74,
+    } | changes
+
+
+# --- the reasons ----------------------------------------------------------
+
+
+def test_the_reasons_add_up_to_the_prediction(model, played):
+    parts = mf.differences(model, played)
+    home, away = model.predict(played)
+    np.testing.assert_allclose(parts.sum(axis=1), np.log(home / away), atol=1e-9)
+
+    typical = mf.typical_differences(model, played)
+    centred = mf.centre(parts, played["competition_id"], typical)
+    np.testing.assert_allclose(centred.sum(axis=1), np.log(home / away), atol=1e-9)
+
+
+def test_an_ordinary_match_has_home_advantage_as_its_only_reason():
+    """The home side's usual lead in goals is not a reason to call it better."""
+    typical = pd.DataFrame({"goals": [0.15], mf.HOME_ADVANTAGE: [0.05]}, index=["ENG.PL"])
+    ordinary = typical.reset_index(drop=True)
+    centred = mf.centre(ordinary, pd.Series(["ENG.PL"]), typical).iloc[0]
+    assert mf.reasons(centred.to_dict()) == (
+        mf.Reason(mf.HOME_ADVANTAGE, "home", pytest.approx(0.20)),
+    )
+
+
+@pytest.mark.parametrize(("better", "worse"), [("home", "away"), ("away", "home")])
+def test_a_goals_reason_favours_the_club_with_the_better_record(model, played, better, worse):
+    match = pd.DataFrame([{
+        "competition_id": "ENG.PL", "rest_diff": 0.0, "rate_price_sup": 0.15,
+        f"rate_goals_{better}": 2.6, f"rate_goals_{worse}": 0.8,
+    }])
+    centred = mf.centre(
+        mf.differences(model, match), match["competition_id"],
+        mf.typical_differences(model, played),
+    ).iloc[0]
+    goals = next(r for r in mf.reasons(centred.to_dict()) if r.signal == "goals")
+    assert goals.favours == better
+
+
+def test_swapping_the_clubs_turns_every_reason_around():
+    parts = {"goals": 0.40, "odds": -0.12, "rest": 0.01}
+    mirrored = mf.reasons({signal: -value for signal, value in parts.items()})
+    assert [(r.signal, r.favours) for r in mf.reasons(parts)] == [
+        ("goals", "home"), ("odds", "away"),
+    ]
+    assert [(r.signal, r.favours) for r in mirrored] == [
+        ("goals", "away"), ("odds", "home"),
+    ]
+
+
+def test_reasons_are_the_strongest_few_and_never_unnamed():
+    parts = {
+        "rest": 0.06, "odds": -0.30, "goals": 0.20, "elo": 0.10,
+        "shots": 0.049, mf.OTHER: 5.0, "xg": float("nan"),
+    }
+    assert [r.signal for r in mf.reasons(parts)] == ["odds", "goals", "elo"]
+
+
+def test_a_domestic_cup_gets_the_average_league(model, played):
+    """There the smaller club is often at home, which says nothing about home advantage."""
+    cup = played.head(200).assign(competition_id="GER.DFB_POKAL", rate_goals_home=0.4)
+    typical = mf.typical_differences(model, pd.concat([played, cup]))
+    assert list(typical.index) == ["ENG.PL", "GER.BUNDESLIGA"]
+
+    parts = pd.DataFrame({"goals": [0.30], mf.HOME_ADVANTAGE: [0.20]})
+    leagues = pd.DataFrame(
+        {"goals": [0.05, 0.15], mf.HOME_ADVANTAGE: [0.1, 0.1]}, index=["ENG.PL", "ITA.SERIEA"]
+    )
+    out = mf.centre(parts, pd.Series(["GER.DFB_POKAL"]), leagues).iloc[0]
+    assert out["goals"] == pytest.approx(0.20)
+    assert out[mf.HOME_ADVANTAGE] == pytest.approx(0.30)
+
+
+def test_typical_means_the_last_two_seasons(model, played):
+    old = played["season"] == "2022-2023"
+    skewed = played.assign(rate_goals_home=played["rate_goals_home"].where(~old, 9.0))
+    pd.testing.assert_frame_equal(
+        mf.typical_differences(model, skewed), mf.typical_differences(model, played[~old])
+    )
+
+
+def test_a_neutral_ground_gives_nobody_home_advantage():
+    parts = {mf.HOME_ADVANTAGE: 0.2, "goals": 0.1}
+    facts = mf.match_facts(_prediction(), _row(), parts, neutral_venue=True)
+    assert [r.signal for r in facts.reasons] == ["goals"]
+
+
+def test_a_european_match_worked_out_by_hand():
+    venue = {"home": 0.27, "away": 0.0}
+    model = EuropeanModel(
+        kind="european_model", base={"home": 0.18, "away": 0.18},
+        venue={"table": venue, "knockout": venue},
+        coefficients={"elo": 0.4, "goals": 0.3, "price": 0.1}, unrated_elo=1500.0,
+    )
+    rows = pd.DataFrame({
+        "home_start_elo": [1600.0, 1600.0], "away_start_elo": [1800.0, 1800.0],
+        "rate_goals_sup": [-0.5, -0.5], "rate_price_sup": [np.nan, np.nan],
+        "table_phase": [True, True], "neutral_venue": [False, True],
+    })
+    first, neutral = mf.european_differences(model, rows).to_dict("records")
+    assert first["elo"] == pytest.approx(2 * 0.4 * -200 / 400)
+    assert first["goals"] == pytest.approx(2 * 0.3 * -0.5)
+    assert first["odds"] == 0.0
+    assert first[mf.HOME_ADVANTAGE] == pytest.approx(0.27)
+    # Knockout rounds don't pair every club at home and away, so they don't say what is typical.
+    history = rows.assign(
+        season="2024-2025", competition_id="UEFA.UCL",
+        neutral_venue=False, table_phase=[True, False], away_start_elo=[1600.0, 1000.0],
+    )
+    assert mf.typical_european_differences(model, history).loc["UEFA.UCL", "elo"] == 0.0
+    # Nobody plays at home on a neutral ground.
+    assert neutral[mf.HOME_ADVANTAGE] == pytest.approx(0.0)
+    assert mf.HOME_ADVANTAGE not in {r.signal for r in mf.reasons(neutral)}
+
+
+@pytest.mark.parametrize(("column", "signal"), [
+    ("rating_goals_own", "goals"), ("home_goals_against_5", "goals"),
+    ("away_venue_conceded_10", "goals"), ("rating_price_missing", "odds"),
+    ("rate_sot_sup", "shots"), ("home_xg_for_10", "xg"), ("elo_diff", "elo"),
+    ("away_rest_days", "rest"), ("home_matches_14d", "rest"),
+    ("h2h_home_ppg", mf.OTHER), ("home_goal_volatility", mf.OTHER),
+    ("form_diff_10", mf.OTHER),
+])
+def test_each_input_belongs_to_a_signal(column, signal):
+    assert mf.signal_of(column) == signal
+
+
+# --- the sheet ------------------------------------------------------------
+
+
+def test_the_numbers_are_those_a_text_prints():
+    facts = mf.match_facts(_prediction(), _row(), {"goals": 0.3}, neutral_venue=False)
+    assert (facts.home, facts.away) == ("Arsenal", "Leeds United")
+    assert facts.competition == "Premier League"
+    assert (facts.home_win, facts.draw, facts.away_win) == (62, 21, 17)
+    assert (facts.home_goals, facts.away_goals) == (2.0, 1.0)
+    assert facts.home_form == mf.Form(2.1, 0.8)
+    assert facts.away_form == mf.Form(1.0, 1.7)
+    assert facts.reasons == (mf.Reason("goals", "home", 0.3),)
+
+
+@pytest.mark.parametrize(("home", "away", "favourite"), [
+    (0.62, 0.17, "home"), (0.17, 0.62, "away"), (0.38, 0.35, "neither"),
+    (0.35, 0.38, "neither"),
+])
+def test_the_favourite(home, away, favourite):
+    prediction = _prediction(prob_home=home, prob_away=away)
+    facts = mf.match_facts(prediction, _row(), {}, neutral_venue=False)
+    assert facts.favourite == favourite
+
+
+@pytest.mark.parametrize("missing", [
+    {"away_matches_played": 9}, {"away_goals_for_10": np.nan}, {"away_goals_against_10": None},
+])
+def test_a_missing_value_is_left_out(missing):
+    facts = mf.match_facts(_prediction(), _row(**missing), {}, neutral_venue=False)
+    assert facts.away_form is None
+    assert facts.home_form is not None
+
+
+def test_two_clubs_with_one_short_name_keep_their_full_names():
+    facts = mf.match_facts(
+        _prediction(home_team="Barcelona SC", away_team="FC Barcelona"), _row(), {},
+        neutral_venue=False,
+    )
+    assert (facts.home, facts.away) == ("Barcelona SC", "FC Barcelona")
+
+
+@pytest.mark.parametrize(("full", "short"), [
+    # The website's own test cases (teamName.test.ts).
+    ("Club Atlético de Madrid", "Atlético de Madrid"), ("Málaga CF", "Málaga"),
+    ("RCD Espanyol de Barcelona", "Espanyol de Barcelona"), ("Arsenal FC", "Arsenal"),
+    ("Rayo Vallecano de Madrid", "Rayo Vallecano de Madrid"),
+    ("AC Sparta Praha", "Sparta Praha"), ("FC", "FC"), ("", ""),
+])
+def test_short_names_match_the_website(full, short):
+    assert mf.short_name(full) == short

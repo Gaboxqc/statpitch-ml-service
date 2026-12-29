@@ -1,0 +1,42 @@
+name: Try writers
+
+# Trial for task 24, on this branch only. Removed before merging.
+on:
+  push:
+    branches: [claude/project-thread-k2z37x]
+    paths: ["trial/**", ".github/workflows/try-writers.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: minicpm
+            repo: openbmb/MiniCPM5-2B-GGUF
+            file: MiniCPM5-2B-Q4_K_M.gguf
+          - name: granite
+            repo: ibm-granite/granite-4.2-3b-GGUF
+            file: granite-4.2-3b-Q4_K_M.gguf
+            sha256: e0406663965846ae22a403456eb826ccce5f450840491f71952f18a7cb78e7d5
+          - name: gemma
+            repo: google/gemma-4-E4B-it-qat-q4_0-gguf
+            file: gemma-4-E4B_q4_0-it.gguf
+            sha256: 676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee
+    steps:
+      # Which files these are, before anything is run: the checksums and versions
+      # that the makers publish. The next version of this job pins them.
+      - name: Look up versions and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/ggml-org/llama.cpp/releases/tags/b13760 \
+            -q '.assets[] | select(.name == "llama-b13760-bin-ubuntu-x64.tar.gz") | "LLAMA \(.name) \(.digest) \(.size)"'
+          curl -sSfL "https://huggingface.co/api/models/${{ matrix.repo }}?blobs=true" -o info.json
+          jq -r '"MODEL \(.id) revision \(.sha) licence \(.cardData.license) gated \(.gated)"' info.json
+          jq -r --arg f "${{ matrix.file }}" '.siblings[] | select(.rfilename == $f) | "FILE \(.rfilename) \(.size) \(.lfs.sha256)"' info.json

@@ -395,6 +395,48 @@
         }
       ],
       "cross_league_bridge": true
+    },
+    {
+      "competition_id": "UEFA.UECL",
+      "name": "UEFA Conference League",
+      "country": "Europe",
+      "competition_type": "continental_cup",
+      "format": "swiss_league_phase",
+      "stage_formats": {
+        "qualifying": "two_leg_knockout",
+        "playoff": "two_leg_knockout",
+        "group_stage": "round_robin",
+        "league_phase": "swiss_league_phase",
+        "knockout_playoff": "two_leg_knockout",
+        "round_of_16": "two_leg_knockout",
+        "quarter_final": "two_leg_knockout",
+        "semi_final": "two_leg_knockout",
+        "final": "single_leg_knockout"
+      },
+      "tier": null,
+      "odds_coverage": false,
+      "live_odds_coverage": true,
+      "benchmark_coverage": false,
+      "admits_lower_tiers": false,
+      "extra_time": true,
+      "neutral_venue_stages": [
+        "final"
+      ],
+      "teams": 36,
+      "sources": {
+        "football_data_code": null,
+        "openfootball_repo": "openfootball/champions-league",
+        "understat_code": null
+      },
+      "format_history": [
+        {
+          "until_season": "2023-2024",
+          "stage": "group_stage",
+          "format": "round_robin",
+          "note": "32 teams in eight groups of four, from the first season (2021-2022) until the 2024-2025 Swiss-format change."
+        }
+      ],
+      "cross_league_bridge": true
     }
   ]
 }

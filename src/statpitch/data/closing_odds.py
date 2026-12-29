@@ -42,7 +42,7 @@ _SELECTIONS = ("home", "draw", "away")
 #: Competitions whose closing price is the one saved here. No archive publishes
 #: one for a cup. Each also needs a source for its results (`espn.LEAGUES`), or a
 #: pick on it could never be settled.
-CUPS = ("UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL")
+CUPS = ("UEFA.UCL", "UEFA.UEL", "UEFA.UECL", "GER.DFB_POKAL")
 
 
 def month_file(when: datetime, directory: Path | None = None) -> Path:

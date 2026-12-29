@@ -172,11 +172,43 @@ EXTRA_ALIASES: dict[str, str] = {
     "Torreense": "Torreense",
     "Union St.-Gilloise": "Union Saint-Gilloise",
     "Viking FK": "Viking",
+    # The Conference League's. Club Elo's list has "Braga", but the leagues' results
+    # call that club "Sp Braga", so unmapped it would pass for a second club.
+    "AGF": "Aarhus",
+    "Ajax Amsterdam": "Ajax",
+    "Braga": "Sp Braga",
+    "Egnatia": "Egnatia",
+    "F.C. København": "FC Kobenhavn",
+    "FC Thun": "Thun",
+    "Hajduk Split": "Hajduk",
+    "Iberia 1999": "Iberia 1999",
+    "Inter D'Escaldes": "Inter d'Escaldes",
+    "Kairat Almaty": "Kairat",
+    # Not "FK Žalgiris", which is the club from Vilnius.
+    "Kauno Zalgiris": "Kauno Zalgiris",
+    "KuPS Kuopio": "KuPS",
+    "Mjällby AIF": "Mjaellby",
+    "Pafos": "Pafos",
+    "Red Star Belgrade": "Crvena Zvezda",
+    # Not "FK RFS", which is also from Riga.
+    "Riga FC": "Riga FC",
+    "Sint-Truidense": "St Truiden",
+    # Not Club Elo's "Craiova 1948", which is another club from the same city.
+    "Universitatea Craiova": "Craiova",
     # The same clubs in past cup results, so their history follows them.
+    "CS Universitatea Craiova": "Craiova",
+    "Egnatia Rrogozhine": "Egnatia",
+    "FC Ararat-Armenia": "Ararat-Armenia",
+    "FC Iberia 1999": "Iberia 1999",
     "FK Bodø/Glimt": "Bodoe Glimt",
+    "FK Crvena Zvezda": "Crvena Zvezda",
+    "FK Jablonec": "Jablonec",
     "Ferencvárosi TC": "Ferencvaros",
     "Hapoel Be'er Sheva": "Beer-Sheva",
+    "Inter Club d'Escaldes": "Inter d'Escaldes",
     "PAE Olympiakos SFP": "Olympiakos",
+    "Pafos FC": "Pafos",
+    "Paphos FC": "Pafos",
     "Royale Union Saint-Gilloise": "Union Saint-Gilloise",
     "ŠK Slovan Bratislava": "Slovan Bratislava",
 }

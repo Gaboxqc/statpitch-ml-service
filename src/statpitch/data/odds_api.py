@@ -2,7 +2,7 @@
 
 The only source found that covers every competition in the taxonomy,
 including the four cups that have no other option: openfootball stopped
-publishing them, and `data.espn` reads the other three.
+publishing them, and `data.espn` reads the others.
 
 Without a key this module is a no-op. Every entry point returns None and the
 caller keeps whatever it already had, exactly as `api_football` and
@@ -91,6 +91,7 @@ SPORT_KEYS: dict[str, str] = {
     "FRA.COUPE_DE_FRANCE": "soccer_france_coupe_de_france",
     "UEFA.UCL": "soccer_uefa_champs_league",
     "UEFA.UEL": "soccer_uefa_europa_league",
+    "UEFA.UECL": "soccer_uefa_europa_conference_league",
 }
 
 #: Competitions with no free alternative, which is what this key buys.

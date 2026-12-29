@@ -36,6 +36,7 @@ import xgboost
 from xgboost import XGBRegressor
 
 from statpitch.models import dixon_coles as dc
+from statpitch.models.european import EuropeanModel
 from statpitch.models.rating_glm import RatingGLM
 
 log = logging.getLogger(__name__)
@@ -109,6 +110,10 @@ class GoalModel:
     linear: RatingGLM | None = None
     #: True for schema 1 boosters, which were fitted against a `base_margin`.
     margin_trained: bool = False
+    #: Predicts UEFA matches in this model's place. It travels in the same artifact, so
+    #: that one version still says what is live. None in artifacts before 2026-12-29,
+    #: which predict those matches themselves.
+    european: EuropeanModel | None = None
 
     # --- offsets ---------------------------------------------------------
 
@@ -292,6 +297,7 @@ class GoalModel:
                     "rho": dict(self.rho),
                     "linear": self.linear.as_dict() if self.linear else None,
                     "margin_trained": self.margin_trained,
+                    "european": self.european.as_dict() if self.european else None,
                 },
                 indent=2,
                 sort_keys=True,
@@ -326,6 +332,8 @@ class GoalModel:
         model.margin_trained = bool(meta.get("margin_trained", schema == 1))
         if meta.get("linear"):
             model.linear = RatingGLM.from_dict(meta["linear"])
+        if meta.get("european"):
+            model.european = EuropeanModel.from_dict(meta["european"])
 
         model.home_model = XGBRegressor()
         model.home_model.load_model(directory / "home.json")

@@ -22,6 +22,7 @@ from statpitch.data import club_elo as ce
 from statpitch.data import store
 from statpitch.data.identity import ClubIndex, IdentityError, merge_conflicts
 from statpitch.features import build as fb
+from statpitch.models.european import TABLE_FORMATS
 from statpitch.models.implied_goals import rates_by_match
 from statpitch.models.ratings import RatingBook
 
@@ -47,6 +48,12 @@ class Assembled:
     ratings: RatingBook
     #: Every club spelling in the log -> its canonical name, latest season winning.
     spellings: dict[str, str]
+    #: What `models.european` reads, for the UEFA matches of `history` and `upcoming`.
+    #: Tables of their own, so that no extra column can reach the league model.
+    european: pd.DataFrame
+    european_upcoming: pd.DataFrame
+    #: Club Elo at the start of the newest season, by canonical name.
+    start_elo: dict[str, float]
 
 
 def assemble(fixtures: pd.DataFrame | None = None) -> Assembled:
@@ -67,9 +74,10 @@ def assemble(fixtures: pd.DataFrame | None = None) -> Assembled:
     _refuse_merged_league_clubs(raw, log_frame)
 
     ratings = RatingBook()
+    elo = _elo_table()
     features = fb.build_features(
         log_frame,
-        elo_lookup=_elo_lookup(log_frame),
+        elo_lookup=_elo_lookup(log_frame, elo),
         xg_lookup=_pairs(xg, "home_xg", "away_xg"),
         ratings=ratings,
         shots_lookup=_pairs(matches, "home_shots_target", "away_shots_target"),
@@ -81,10 +89,17 @@ def assemble(fixtures: pd.DataFrame | None = None) -> Assembled:
     played = log_frame["home_goals"].notna()
     # Outcomes go on the played rows only. A fixture has none, and comparing two
     # missing scores would file it as an away win.
-    history = fb.attach_outcomes(features[~is_live], log_frame[played])
+    history = fb.drop_burn_in(fb.attach_outcomes(features[~is_live], log_frame[played]))
+    upcoming = features[is_live].reset_index(drop=True)
+    details = [cups] if fixtures is None else [
+        cups, fixtures.assign(match_id=fixtures["fixture_id"])
+    ]
     return Assembled(
-        history=fb.drop_burn_in(history),
-        upcoming=features[is_live].reset_index(drop=True),
+        history=history,
+        upcoming=upcoming,
+        european=european_rows(history, details, elo),
+        european_upcoming=european_rows(upcoming, details, elo),
+        start_elo=_start_elo(elo, str(log_frame["season"].max())),
         index=index,
         results_through=log_frame.loc[played, "date"].max(),
         ratings=ratings,
@@ -188,17 +203,65 @@ def _pairs(frame: pd.DataFrame, home: str, away: str) -> dict[str, tuple[float, 
     )
 
 
-def _elo_lookup(log_frame: pd.DataFrame) -> dict[tuple[str, pd.Timestamp], float]:
-    """Club Elo as of each match. Canonical names are already Club Elo's own."""
+def european_rows(
+    features: pd.DataFrame, details: list[pd.DataFrame], elo: pd.DataFrame
+) -> pd.DataFrame:
+    """The inputs of `models.european`, for the UEFA matches among these rows.
+
+    `details` are the tables that know each match's round and venue.
+    """
+    continental = {
+        c.competition_id for c in taxonomy.registry()
+        if c.competition_type == "continental_cup"
+    }
+    rows = features[features["competition_id"].isin(continental)].reset_index(drop=True)
+    if rows.empty:
+        return rows
+    known = pd.concat(
+        [d[["match_id", "stage", "format", "neutral_venue"]] for d in details if not d.empty]
+    ).drop_duplicates("match_id", keep="last").set_index("match_id")
+    found = known.reindex(rows["match_id"])
+    rows["stage"] = found["stage"].to_numpy()
+    rows["neutral_venue"] = found["neutral_venue"].to_numpy(dtype=bool)
+    rows["table_phase"] = found["format"].isin(TABLE_FORMATS).to_numpy()
+
+    # An early match must not see a rating from after it.
+    starts = [
+        min(ce.season_start(season), date)
+        for season, date in zip(rows["season"], rows["date"], strict=True)
+    ]
+    keys = {
+        side: list(zip(rows[f"{side}_team"], starts, strict=True)) for side in ("home", "away")
+    }
+    ratings = ce.season_start_ratings(elo, keys["home"] + keys["away"])
+    for side, wanted in keys.items():
+        rows[f"{side}_start_elo"] = [ratings.get(key, float("nan")) for key in wanted]
+    return rows
+
+
+def _start_elo(elo: pd.DataFrame, season: str) -> dict[str, float]:
+    on = ce.season_start(season)
+    ratings = ce.season_start_ratings(elo, [(c, on) for c in elo["clubelo_name"].unique()])
+    return {club: rating for (club, _), rating in ratings.items()}
+
+
+def _elo_table() -> pd.DataFrame:
     path = paths.processed_dir() / "elo_ratings_all.parquet"
     if not path.exists():
-        return {}
+        return pd.DataFrame(columns=["clubelo_name", "elo", "valid_from"])
+    return pd.read_parquet(path, columns=["clubelo_name", "elo", "valid_from"])
+
+
+def _elo_lookup(
+    log_frame: pd.DataFrame, elo: pd.DataFrame
+) -> dict[tuple[str, pd.Timestamp], float]:
+    """Club Elo as of each match. Canonical names are already Club Elo's own."""
     pairs = [
         (club, date)
         for side in ("home_team", "away_team")
         for club, date in zip(log_frame[side], log_frame["date"], strict=True)
     ]
-    return ce.build_lookup(pd.read_parquet(path), pairs)
+    return ce.build_lookup(elo, pairs)
 
 
 def _leagues() -> set[str]:

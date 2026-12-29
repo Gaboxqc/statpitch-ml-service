@@ -762,6 +762,50 @@ def build_lookup(
     return lookup
 
 
+#: No club gains or loses this many points in one real update. Shakhtar lost 327 on
+#: 2026-07-03 without playing. Of the ratings since 2010, only Perugia's in 2014 and
+#: Rangers' in 2016 did the same, each on changing division.
+MAX_STEP = 250.0
+
+#: How long a rating stays suspect after such a step.
+STEP_MEMORY = pd.Timedelta(days=365)
+
+
+def broken_steps(table: pd.DataFrame) -> dict[str, list[pd.Timestamp]]:
+    """clubelo_name -> the dates on which its rating moved impossibly far."""
+    ordered = table.drop_duplicates(["clubelo_name", "valid_from"]).sort_values(
+        ["clubelo_name", "valid_from"]
+    )
+    steps = ordered.groupby("clubelo_name")["elo"].diff().abs()
+    broken = ordered[steps > MAX_STEP]
+    return {
+        str(club): list(group["valid_from"])
+        for club, group in broken.groupby("clubelo_name")
+    }
+
+
+def is_broken(steps: dict[str, list[pd.Timestamp]], club: str, on: pd.Timestamp) -> bool:
+    """Whether the rating in force on this date follows a recent impossible step."""
+    return any(on - STEP_MEMORY <= step < on for step in steps.get(club, []))
+
+
+def season_start(season: str) -> pd.Timestamp:
+    """The day whose ratings a European season is predicted with."""
+    return pd.Timestamp(f"{season[:4]}-09-01")
+
+
+def season_start_ratings(
+    table: pd.DataFrame, pairs: list[tuple[str, pd.Timestamp]]
+) -> dict[tuple[str, pd.Timestamp], float]:
+    """`build_lookup` without the ratings that `broken_steps` found."""
+    steps = broken_steps(table)
+    return {
+        (club, on): elo
+        for (club, on), elo in build_lookup(table, pairs).items()
+        if not is_broken(steps, club, on)
+    }
+
+
 def build_elo_table(
     mapping: dict[str, str], *, session: PoliteSession | None = None
 ) -> pd.DataFrame:

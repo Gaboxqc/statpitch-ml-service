@@ -27,6 +27,7 @@ from datetime import date as Date
 import pandas as pd
 
 from statpitch import taxonomy
+from statpitch.data import club_elo as ce
 from statpitch.decision.market_engine import MarketBook
 from statpitch.models import knockout
 from statpitch.models.dixon_coles import ScoreMatrix, score_matrix
@@ -58,9 +59,9 @@ ELO_GOAL_SENSITIVITY = 0.55
 LEAGUE_HOME_ADVANTAGE_ELO = 54.4
 CUP_HOME_ADVANTAGE_ELO = 24.6
 
-#: What produced a prediction's goal rates, best first. The full goal model, run
-#: offline for a known fixture; its rating half, run here for a league pairing
-#: nobody precomputed; or the fixed formula on Club Elo.
+#: What produced a prediction's goal rates, best first. The live model, run offline
+#: for a known fixture; the part of it that needs only ratings, run here for a league
+#: or UEFA pairing nobody precomputed; or the fixed formula on Club Elo.
 FITTED_SOURCE = "fitted_goal_model"
 RATING_SOURCE = "rating_model"
 ELO_SOURCE = contract.SERVED_MODEL
@@ -322,6 +323,11 @@ def _latest_ratings(frame: pd.DataFrame) -> dict[str, float]:
     alone silently drops every cup-only club to the default rating, which is how a
     fourth-tier side ends up modelled as an equal of the club hosting it.
     """
+    # A rating the source got wrong is no rating: the club gets the entrant prior.
+    steps = ce.broken_steps(frame)
+    newest = frame["valid_from"].max()
+    broken = [c for c in steps if ce.is_broken(steps, c, newest)]
+    frame = frame[~frame["clubelo_name"].isin(broken)]
     ordered = frame.sort_values("valid_from")
     ratings: dict[str, float] = {}
     for column in ("clubelo_name", "source_name"):
@@ -487,14 +493,13 @@ class Predictor:
             rho = self.artifacts.rho.get(competition_id, 0.0)
             source = ELO_SOURCE
             version: str | None = contract.model_version()
-            if competition.competition_type == "league" and self.artifacts.snapshot:
-                learned = self.artifacts.snapshot.rates(
-                    competition_id, home, away, neutral=at_neutral
-                )
-                if learned is not None:
-                    lambda_home, lambda_away, rho = learned
-                    source = RATING_SOURCE
-                    version = self.artifacts.snapshot.model_version
+            learned = self._learned_rates(
+                competition, home, away, neutral=at_neutral, resolved_format=resolved
+            )
+            if learned is not None and self.artifacts.snapshot is not None:
+                lambda_home, lambda_away, rho = learned
+                source = RATING_SOURCE
+                version = self.artifacts.snapshot.model_version
         else:
             # Rates computed offline by the fitted goal model (Roadmap §8), which
             # needs rolling-form features this process does not have. Everything
@@ -519,6 +524,12 @@ class Predictor:
                 neutral=False, resolved_format=resolved,
                 home_entry_stage=away_entry_stage, away_entry_stage=home_entry_stage,
             )
+            # Two models disagreeing about the same two clubs would decide the tie.
+            learned = self._learned_rates(
+                competition, away, home, neutral=False, resolved_format=resolved
+            )
+            if learned is not None:
+                second_home, second_away, _ = learned
             leg_two = score_matrix(
                 second_home, second_away,
                 rho=_safe_rho(rho, second_home, second_away),
@@ -552,6 +563,32 @@ class Predictor:
             source=source,
             source_version=version,
         )
+
+    def _learned_rates(
+        self,
+        competition: taxonomy.Competition,
+        home: str,
+        away: str,
+        *,
+        neutral: bool,
+        resolved_format: str,
+    ) -> tuple[float, float, float] | None:
+        """Rates from the snapshot, or None where the Elo formula answers.
+
+        That is every domestic cup, a league club with too few results, and a UEFA
+        match when the live model came without a European one.
+        """
+        snapshot = self.artifacts.snapshot
+        if snapshot is None:
+            return None
+        if competition.competition_type == "league":
+            return snapshot.rates(competition.competition_id, home, away, neutral=neutral)
+        if competition.competition_type == "continental_cup":
+            return snapshot.european_rates(
+                competition.competition_id, home, away,
+                neutral=neutral, table_phase=resolved_format in LEAGUE_FORMATS,
+            )
+        return None
 
     def _learned(self, club: str) -> bool:
         """A club Club Elo never rated may still have a rating from its results."""

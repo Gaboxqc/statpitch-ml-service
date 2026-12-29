@@ -13,8 +13,8 @@ because a hypothetical match has none, against the Elo formula on the same match
     domestic cups     0.9581 v 0.9665   n =   337
     continental cups  0.9753 v 0.9431   n =   388
 
-So it answers for leagues. Continental ties stay with Elo, which compares clubs
-from different countries better, and domestic cups are too few matches to call.
+So it answers for leagues, and domestic cups, too few matches to call, stay with the
+formula. Continental ties get `models.european`, carried here beside it.
 
 This module is on the API's request path: standard library, numpy and pandas only.
 """
@@ -29,6 +29,7 @@ from typing import Any
 
 import pandas as pd
 
+from statpitch.models.european import EuropeanModel
 from statpitch.models.rating_glm import RatingGLM
 from statpitch.models.ratings import RatingBook
 
@@ -48,6 +49,10 @@ class RatingSnapshot:
     rho: dict[str, float] = field(default_factory=dict)
     #: Any spelling a source uses -> the name the ratings are keyed on.
     aliases: dict[str, str] = field(default_factory=dict)
+    #: None when the live artifact has no European model.
+    european: EuropeanModel | None = None
+    #: Club Elo at the start of the season, which that model reads.
+    start_elo: dict[str, float] = field(default_factory=dict)
 
     def knows(self, club: str) -> bool:
         """Whether the club has enough results behind its rating."""
@@ -75,6 +80,27 @@ class RatingSnapshot:
         )
         return lambda_home, lambda_away, self.rho.get(competition_id, 0.0)
 
+    def european_rates(
+        self, competition_id: str, home: str, away: str, *, neutral: bool, table_phase: bool
+    ) -> tuple[float, float, float] | None:
+        """(lambda_home, lambda_away, rho) for a UEFA match, or None without a model.
+
+        It answers for a club it has never seen too, as an unrated newcomer. The
+        response's `fully_rated` says that.
+        """
+        if self.european is None:
+            return None
+        home, away = self.aliases.get(home, home), self.aliases.get(away, away)
+        row = {
+            **self.book.features(competition_id, home, away, self.season, neutral=neutral),
+            "home_start_elo": self.start_elo.get(home, float("nan")),
+            "away_start_elo": self.start_elo.get(away, float("nan")),
+            "neutral_venue": neutral,
+            "table_phase": table_phase,
+        }
+        lambda_home, lambda_away = self.european.predict(pd.DataFrame([row]))
+        return float(lambda_home[0]), float(lambda_away[0]), 0.0
+
     def save(self, path: Path) -> None:
         """Write clubs seen this season or last; older ratings describe other teams."""
         previous = f"{int(self.season[:4]) - 1}"
@@ -85,6 +111,8 @@ class RatingSnapshot:
             "rho": self.rho,
             "glm": self.glm.as_dict(),
             "ratings": self.book.as_dict(since=previous),
+            "european": self.european.as_dict() if self.european else None,
+            "start_elo": {k: round(v, 2) for k, v in self.start_elo.items()},
         }
         kept = payload["ratings"]["goals"]["clubs"]
         payload["aliases"] = {
@@ -105,4 +133,8 @@ class RatingSnapshot:
             results_through=raw["results_through"],
             rho=raw["rho"],
             aliases=raw["aliases"],
+            european=(
+                EuropeanModel.from_dict(raw["european"]) if raw.get("european") else None
+            ),
+            start_elo=raw.get("start_elo", {}),
         )

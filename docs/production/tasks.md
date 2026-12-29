@@ -63,7 +63,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
   *Done when* it returns totals by competition and model version, says when there are too few matches, and rejects bad input.
 - [x] **14. Database and API** (gabox-api, [PR 57](https://github.com/Gaboxqc/gabox-api/pull/57)). New `statpitch_performance` table, filled by the daily sync, with a public totals route.
   *Done when* the change applies and reverses cleanly on a test database, and tests show the public route never returns individual picks.
-- [ ] **15. Website: public track record.**
+- [x] **15. Website: public track record** ([PR 47](https://github.com/Gaboxqc/statpitch-frontend/pull/47)).
   *Done when* a logged-out visitor sees the totals, and the loading, empty and error states each have a test.
 
 ## D. Picks and European cups (R3, R4)

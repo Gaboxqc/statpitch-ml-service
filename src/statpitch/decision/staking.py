@@ -221,85 +221,140 @@ class SlateBet:
     payoff: Payoff
     p_used: float
     fixture_id: str
-    max_fraction: float = 0.02
+    #: What the grade leaves of the stake: 1 for A, 0.5 for B, 0.25 for C.
+    grade_multiplier: float = 1.0
+    #: True for home, draw and away picks: at most one of them wins a match.
+    exclusive: bool = False
 
 
-def simulate_returns(
-    bets: list[SlateBet], draws: int = 4000, seed: int = 0
-) -> np.ndarray:
-    """Simulated per-bet returns, correlated within a fixture.
+def match_outcomes(bets: list[SlateBet]) -> list[tuple[np.ndarray, np.ndarray]]:
+    """What each match can pay: the probabilities, and one row of returns for each.
 
-    Bets on the same fixture are settled from ONE draw, so "home win" and "over
-    2.5" move together for a strong favourite exactly as they do in reality.
-    Fixtures are drawn independently of each other.
+    A row holds a return for every bet of the slate, zero for other matches' bets.
 
-    That correlation is the entire point of allocating jointly: sequential
-    single-bet Kelly treats a slate of correlated bets as if they were
-    independent and over-stakes badly.
+    Picks on the result of one match exclude each other, so home and away never
+    win together. Bets of other kinds are read off one shared scale from best to
+    worst, which makes them win together. That is right for two versions of one
+    bet and only a rough guess for two different markets, but the selection rule
+    stakes nothing except the match result.
     """
-    rng = np.random.default_rng(seed)
-    fixtures = sorted({b.fixture_id for b in bets})
-    uniforms = {f: rng.random(draws) for f in fixtures}
-
-    out = np.zeros((draws, len(bets)))
+    by_match: dict[str, list[int]] = {}
     for j, bet in enumerate(bets):
-        payoff = _rescale(bet.payoff, bet.p_used)
-        outcomes = payoff.outcomes(bet.odds)
-        edges = np.cumsum([p for p, _ in outcomes])
-        payouts = np.array([r for _, r in outcomes])
-        # One shared uniform per fixture: every bet on that fixture reads the
-        # same draw, which is what couples them.
-        index = np.searchsorted(edges, uniforms[bet.fixture_id], side="left")
-        out[:, j] = payouts[np.clip(index, 0, len(payouts) - 1)]
-    return out
+        by_match.setdefault(bet.fixture_id, []).append(j)
+
+    found = []
+    for columns in by_match.values():
+        if len(columns) > 1 and all(bets[j].exclusive for j in columns):
+            wins = [bets[j].p_used for j in columns]
+            probabilities = np.array([*wins, max(0.0, 1.0 - sum(wins))])
+            returns = np.zeros((len(probabilities), len(bets)))
+            returns[:, columns] = -1.0
+            for row, j in enumerate(columns):
+                returns[row, j] = bets[j].odds - 1.0
+        else:
+            scales = []
+            for j in columns:
+                outcomes = _rescale(bets[j].payoff, bets[j].p_used).outcomes(bets[j].odds)
+                scales.append((np.cumsum([p for p, _ in outcomes]), [r for _, r in outcomes]))
+            edges = np.unique(np.concatenate([[0.0, 1.0], *(ends for ends, _ in scales)]))
+            edges = edges[edges <= 1.0]
+            probabilities = np.diff(edges)
+            middles = (edges[:-1] + edges[1:]) / 2.0
+            returns = np.zeros((len(probabilities), len(bets)))
+            for j, (ends, payouts) in zip(columns, scales, strict=True):
+                index = np.searchsorted(ends, middles).clip(max=len(payouts) - 1)
+                returns[:, j] = np.array(payouts)[index]
+        found.append((probabilities, returns))
+    return found
+
+
+#: Points and weights of the integral in `slate_growth`.
+_NODES, _WEIGHTS = np.polynomial.laguerre.laggauss(60)
+
+
+def slate_growth(
+    fractions: np.ndarray, matches: list[tuple[np.ndarray, np.ndarray]]
+) -> tuple[float, np.ndarray]:
+    """E[ln(1 + sum f_k r_k)] over every combination of results, and its gradient.
+
+    Ten matches have thousands of combinations and twenty have millions, so they
+    aren't listed. A logarithm can be written as an integral,
+
+        ln W = integral over t > 0 of (exp(-t) - exp(-t W)) / t
+
+    and the average of exp(-t W) over independent matches is the product of each
+    match's own average. That needs only a few results per match.
+
+    This replaced 4,000 random draws. Edges here are about 1%, and the average of
+    4,000 draws is off by more than that, so luck chose which picks got a stake.
+    """
+    parts = []
+    for probabilities, returns in matches:
+        weighted = np.exp(-np.outer(_NODES, returns @ fractions)) * probabilities
+        parts.append((weighted.sum(axis=1), weighted @ returns))
+    product = np.prod([average for average, _ in parts], axis=0)
+    growth = float(np.sum(_WEIGHTS * (1.0 - product) / _NODES))
+    gradient = sum((_WEIGHTS * product / average) @ slope for average, slope in parts)
+    return growth, np.asarray(gradient)
 
 
 def allocate_slate(
     bets: list[SlateBet],
     *,
+    kelly_lambda: float = 1.0,
     cap_per_bet: float = 0.02,
     cap_matchday: float = 0.10,
-    draws: int = 4000,
-    seed: int = 0,
 ) -> dict[str, float]:
-    """Solve max E[ln(1 + sum f_k r_k)] subject to the exposure caps.
+    """The stake of every bet in the slate, as a fraction of the bankroll.
 
-    The joint solve is what stops a correlated slate being over-staked. Sequential
-    Kelly sizes each bet as though it were the only one, so a matchday holding
-    several bets on the same favourite ends up with far more exposure to that one
-    outcome than any single Kelly fraction implies.
+    First the full Kelly fractions, solved together: sequential Kelly sizes each
+    bet as though it were the only one, so a matchday holding several bets on the
+    same favourite ends up with far more exposure to that one outcome than any
+    single Kelly fraction implies. Then, as Design §6.5 step 3 has it, each is
+    multiplied by its grade and by lambda, and only then capped.
+
+    The same bets always get the same stakes, in whatever order they come.
     """
     if not bets:
         return {}
 
-    returns = simulate_returns(bets, draws=draws, seed=seed)
+    matches = match_outcomes(bets)
 
-    def negative_growth(fractions: np.ndarray) -> float:
-        # Wealth is clipped rather than rejected. Returning a flat penalty for
-        # infeasible points gives the optimiser a zero gradient, so SLSQP cannot
-        # tell which direction improves and simply stays at its starting vector —
-        # which produced identical allocations for correlated and independent
-        # slates, silently defeating the entire purpose of the joint solve.
-        wealth = np.clip(1.0 + returns @ fractions, 1e-6, None)
-        return -float(np.mean(np.log(wealth)))
+    def negative_growth(fractions: np.ndarray) -> tuple[float, np.ndarray]:
+        growth, gradient = slate_growth(fractions, matches)
+        return -growth, -gradient
 
     n = len(bets)
-    # Total exposure is bounded below 1 as well as by the matchday cap: a slate
-    # staking the whole bankroll can be wiped out by one correlated loss, and the
-    # log objective is undefined there.
-    total_cap = min(cap_matchday, MAX_TOTAL_EXPOSURE)
-    start = np.full(n, min(cap_per_bet, total_cap / max(n, 1)) * 0.25)
-    bounds = [(0.0, min(b.max_fraction, cap_per_bet)) for b in bets]
-    constraints = [{"type": "ineq", "fun": lambda f: total_cap - float(np.sum(f))}]
-
+    # No bet gets more than it would alone. Home and away picks on one match
+    # insure each other, so the solution would raise both (Man City's by 2.8
+    # times on 2026-12-28), and with a draw pick too it would stake about 2% of
+    # the bankroll on each of the three, however small the edge. That holds only
+    # for someone who gets every one of those best prices, and best prices that
+    # cover a whole match weren't all available at once (`max_book_sum` in card.py).
+    alone = [kelly_fraction(_rescale(bet.payoff, bet.p_used), bet.odds) for bet in bets]
+    # A slate staking the whole bankroll can be wiped out by one correlated loss,
+    # and the log objective is undefined there.
     result = minimize(
-        negative_growth, start, method="SLSQP", bounds=bounds, constraints=constraints,
-        options={"maxiter": 200, "ftol": 1e-10},
+        negative_growth, np.zeros(n), jac=True, method="SLSQP",
+        bounds=[(0.0, min(limit, MAX_TOTAL_EXPOSURE)) for limit in alone],
+        constraints=[{"type": "ineq", "fun": lambda f: MAX_TOTAL_EXPOSURE - float(np.sum(f))}],
+        options={"maxiter": 500, "ftol": 1e-14},
     )
-    fractions = np.clip(result.x, 0.0, None) if result.success else start * 0.0
+    if not result.success:
+        log.warning(
+            "staking: no stake on any of %d bet(s), because the calculation failed: %s",
+            n, result.message,
+        )
+        return {bet.key: 0.0 for bet in bets}
+
+    multipliers = np.array([bet.grade_multiplier for bet in bets])
+    stakes = np.clip(result.x * multipliers * kelly_lambda, 0.0, cap_per_bet)
+    total = float(stakes.sum())
+    if total > cap_matchday:
+        stakes = stakes * (cap_matchday / total)
     return {
-        bet.key: float(f if f >= MIN_STAKE else 0.0)
-        for bet, f in zip(bets, fractions, strict=True)
+        bet.key: float(stake) if stake >= MIN_STAKE else 0.0
+        for bet, stake in zip(bets, stakes, strict=True)
     }
 
 

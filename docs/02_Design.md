@@ -304,13 +304,17 @@ stake = 0  if  o > odds_ceiling  or  f* ≤ 0  or  grade ∈ {D, F}
 
 **Step 4 — simultaneous allocation.** A Saturday slate runs 10+ bets concurrently, many correlated (same fixture, same team, overlapping markets — "Home win" and "Over 2.5" are positively correlated for a strong favourite). Sequential single-bet Kelly over-stakes badly here.
 
-The system already has the machinery to do this properly: simulate the joint outcome of the slate from the per-fixture score matrices (fixtures independent, selections within a fixture jointly determined by the matrix), then solve
+Matches are independent. Two picks on the result of one match exclude each other, so home and away never win together. With those probabilities, solve
 
 ```
-maximise  E[ ln( 1 + Σ_k f_k · r_k ) ]     subject to  Σ f_k ≤ cap_matchday,  f_k ≥ 0
+maximise  E[ ln( 1 + Σ_k f_k · r_k ) ]     subject to  0 ≤ f_k ≤ f*_k  and  Σ f_k ≤ 0.95
 ```
 
-numerically over the simulated outcome paths (`scipy.optimize.minimize`, SLSQP). This is the same Monte Carlo apparatus built for FR-7 and FR-20, reused — no new infrastructure.
+numerically (`scipy.optimize.minimize`, SLSQP), then apply step 3 to each `f_k`, and scale the stakes down together if they add up to more than `cap_matchday`.
+
+The expectation is calculated exactly, not simulated. Until 2026-12-29 it was the average of 4,000 random draws, and that average is off by more than the edges being measured: over 20 seeds on one day's prices, between 5 and 12 of 13 picks got a stake, and none got one every time.
+
+`f_k ≤ f*_k` means no pick gets more than it would alone. Home and away picks on one match insure each other, and without the limit that raised both stakes, one of them almost threefold. It is only right for someone who gets both best prices.
 
 ### 6.6 `clv_tracker.py` — the ledger and the verdict (FR-26, FR-29)
 

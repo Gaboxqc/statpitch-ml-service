@@ -210,3 +210,25 @@ def test_a_shown_name_stays_when_its_league_is_missing():
 def test_a_name_from_another_cup_is_not_a_league_name():
     cup = {**SERIE_A, "competition_id": "ITA.COPPA_ITALIA", "home_team": "Inter Milan"}
     assert _named(INTER, [cup], []) == ("Internazionale", "Liverpool")
+
+
+def test_a_club_never_gets_the_name_of_a_dropped_source(monkeypatch):
+    """Turkey comes from two sources, and only openfootball's rows are kept."""
+    def league(source: str, home: str) -> pd.DataFrame:
+        return pd.DataFrame([{
+            "fixture_id": f"TUR.SUPERLIG|2026-2027|{home}|Galatasaray",
+            "competition_id": "TUR.SUPERLIG", "source": source, "date_confirmed": True,
+            "home_team": home, "away_team": "Galatasaray", "date": pd.Timestamp.now().normalize(),
+        }])
+
+    cup = pd.DataFrame([{**_tie("Fenerbahce", "Villarreal", "7"), "date_confirmed": True,
+                         "date": pd.Timestamp.now().normalize()}])
+    monkeypatch.setattr(bf.of, "build_all_schedules",
+                        lambda *_, **__: league("openfootball", "Fenerbahçe"))
+    monkeypatch.setattr(bf.odds_api, "build_all_schedules",
+                        lambda **_: league("odds_api", "Fenerbahce"))
+    monkeypatch.setattr(bf, "_espn_cups", lambda *_: cup)
+
+    out = bf.build([2026], horizon_days=30)
+    assert len(out) == 2
+    assert set(out["home_team"]) == {"Fenerbahçe"}

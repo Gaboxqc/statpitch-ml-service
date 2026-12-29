@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 
 from statpitch import decision_config
+from statpitch.data import closing_odds
 from statpitch.decision import card as cb
 
 NOW = datetime(2026, 8, 24, 12, 0, tzinfo=UTC)
@@ -734,8 +735,30 @@ def test_no_competition_is_proven_unless_it_is_named(config):
     assert set(_build(unlimited, _day("ENG.PL", 1, 4.4))["evidence"]) == {"experimental"}
 
 
-def test_a_cup_gets_no_pick_because_it_could_not_be_settled(config):
-    assert _build(config, _day("UEFA.UCL", 1, 4.4)).empty
+@pytest.mark.parametrize("cup", ["ENG.FA_CUP", "ESP.COPA_DEL_REY", "ITA.COPPA_ITALIA"])
+def test_a_cup_gets_no_pick_when_it_could_not_be_settled(config, cup):
+    assert _build(config, _day(cup, 1, 4.4)).empty
+
+
+@pytest.mark.parametrize("cup", closing_odds.CUPS)
+def test_a_cup_we_can_settle_gets_an_experimental_pick(config, cup):
+    """Its fixtures say `odds_coverage` false, which used to mean grade F."""
+    fixtures, *rest = _day(cup, 1, 4.4)
+    pick, = _build(config, (fixtures.assign(odds_coverage=False), *rest)).to_dict("records")
+    assert (pick["evidence"], pick["shown"], pick["stake_fraction"]) == ("experimental", True, 0)
+    assert pick["grade"] in {"A", "B", "C"}
+    assert pick["rule_declined"] == cb.RULE_DECLINED_COMPETITION
+
+
+@pytest.mark.parametrize("rule", [
+    {"competitions": ()}, {"threshold": 1.0, "fallback_enabled": True},
+])
+def test_a_cup_never_has_a_stake_whatever_the_config_says(config, rule):
+    """A league gets a stake under each of these settings. A cup must not."""
+    loose = replace(config, selection_rule=replace(config.selection_rule, **rule))
+    for competition, staked in (("ENG.PL", True), ("UEFA.UCL", False)):
+        card, _ = cb.build_card(*_day(competition, 1, 4.5), loose, now=NOW)
+        assert (card["stake_fraction"] > 0).any() == staked, competition
 
 
 def test_a_fourth_experimental_pick_is_kept_and_not_shown(config):

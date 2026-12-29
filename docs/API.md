@@ -58,9 +58,13 @@ a schedule rather than on a user's request. See
 | `UEFA.UCL` | Champions League | ❌ |
 | `UEFA.UEL` | Europa League | ❌ |
 
-`odds_coverage: false` means no free odds source exists for that competition, so
-it gets predictions but never a bet comparison. Always present on the response —
-never inferred by your client from a competition list.
+`odds_coverage: false` means no free source of past closing odds exists for that
+competition, so it gets predictions but never a bet comparison. Always present on
+the response — never inferred by your client from a competition list.
+
+Since 2026-12-29 the Champions League, the Europa League and the DFB-Pokal can still
+get **Experimental** picks, always with a stake of `0`. We save their closing prices
+ourselves, shortly before kickoff.
 
 ---
 
@@ -615,7 +619,7 @@ The numbers below are made up:
   "picks": {
     "minimum_picks": 1000,
     "proven": {
-      "picks": 4, "settled": 3,
+      "picks": 4, "settled": 3, "without_closing_price": 0,
       "average_gain": 0.02, "gain_margin": 0.02,
       "profit_units": 0.0, "average_return": 0.0,
       "minimum_reached": false
@@ -645,6 +649,9 @@ The numbers below are made up:
   the average price, with the bookmaker's cut removed.
 - `gain_margin` is two standard errors, with two picks on one match counted as
   linked.
+- A league's closing price comes from football-data.co.uk. A cup's is the last one we
+  saved within 3 hours of kickoff. `without_closing_price` counts the finished cup
+  picks that have none. They are in `picks`, but not in `settled` or any average.
 - `profit_units` and `average_return` put one unit on every pick. They swing far
   more than the gain: over 12,426 past picks the return was +0.6%, give or take
   2.6%. Don't present them as proof.

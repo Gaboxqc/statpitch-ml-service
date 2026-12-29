@@ -64,6 +64,17 @@ NO_ODDS_REASON = (
     "This is a data-availability limit, not a modelling choice."
 )
 
+#: For a cup we do have prices for (`closing_odds.CUPS`).
+EXPERIMENTAL_ONLY_REASON = (
+    "Bookmakers price this competition, but no past closing odds exist to test a rule "
+    "on. A pick here is Experimental and never has a stake. This is a "
+    "data-availability limit, not a modelling choice."
+)
+
+
+def _no_odds_reason(competition) -> str:
+    return EXPERIMENTAL_ONLY_REASON if competition.live_odds_coverage else NO_ODDS_REASON
+
 _state: dict[str, Any] = {}
 
 
@@ -272,7 +283,7 @@ def _bet_recommendation(competition) -> dict[str, Any]:
             missing.append("no price can be obtained for an upcoming fixture")
         if not competition.benchmark_coverage:
             missing.append("no historical closing odds exist to validate against")
-        reason = f"{NO_ODDS_REASON} Specifically: {'; and '.join(missing)}."
+        reason = f"{_no_odds_reason(competition)} Specifically: {'; and '.join(missing)}."
         return {
             "bet_recommendation": None,
             "bet_recommendation_reason": reason,
@@ -1504,10 +1515,10 @@ def backtest(competition_id: str) -> dict:
         return {
             "competition_id": competition_id,
             "available": False,
-            "reason": NO_ODDS_REASON,
+            "reason": _no_odds_reason(competition),
             **refusal(
                 ReasonCode.NO_ODDS_COVERAGE,
-                NO_ODDS_REASON,
+                _no_odds_reason(competition),
                 competition_id=competition_id,
                 odds_coverage=False,
             ),

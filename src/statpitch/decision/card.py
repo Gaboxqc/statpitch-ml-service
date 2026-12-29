@@ -49,6 +49,7 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from statpitch import taxonomy
+from statpitch.data import closing_odds
 from statpitch.decision import bet_grader, devig, market_engine, staking, value
 from statpitch.decision.clv_tracker import Evidence
 from statpitch.models.dixon_coles import score_matrix
@@ -274,14 +275,18 @@ def _evidence(
     Only the competitions named in the config are Proven: an empty list means the
     rule isn't limited, not that every competition was measured.
 
-    A competition without archived closing prices gets no pick at all, because it
-    could never be settled. That is every cup until task 20.
+    A competition without a closing price gets no pick at all, because it could
+    never be settled. The leagues have an archive, and `closing_odds.CUPS` the
+    prices we save ourselves.
     """
     if not rule.is_active or not rule.covers(market_family):
         return None
     if edge is None or edge <= rule.threshold:
         return None
-    if not taxonomy.get(competition_id).benchmark_coverage:
+    if not (
+        taxonomy.get(competition_id).benchmark_coverage
+        or competition_id in closing_odds.CUPS
+    ):
         return None
     return str(
         Evidence.PROVEN if competition_id in rule.competitions else Evidence.EXPERIMENTAL
@@ -354,6 +359,7 @@ def build_card(
         prediction = prediction_meta.loc[fixture_id]
         meta = fixture_meta.loc[fixture_id]
         competition_id = str(rows["competition_id"].iloc[0])
+        is_cup = competition_id in closing_odds.CUPS
 
         rule = config.selection_rule
         quotes, max_sum = fair_book(
@@ -418,7 +424,8 @@ def build_card(
                 bet_grader.GradingContext(
                     book_margin=quote.margin,
                     n_books=quote.n_books,
-                    odds_coverage=bool(meta.get("odds_coverage", True)),
+                    # Graded like any other price, but see the slate below.
+                    odds_coverage=is_cup or bool(meta.get("odds_coverage", True)),
                 ),
                 edge=rule_edge.get(assessment.key),
                 **_grade_kwargs(config),
@@ -491,8 +498,9 @@ def build_card(
             )
 
             # The rule gates staking, not just ranking. A selection the measured
-            # evidence does not cover is not a bet however well it grades.
-            if bet.is_stakeable and not config.is_placeholder and (
+            # evidence does not cover is not a bet however well it grades. A cup
+            # has none by definition, also when the rule names no competitions.
+            if bet.is_stakeable and not is_cup and not config.is_placeholder and (
                 qualified or not rule.is_active
             ):
                 slate_index[assessment.key + "@" + fixture_id] = len(records) - 1
@@ -693,7 +701,9 @@ def _fill_empty_days(card: pd.DataFrame, config, stats: CardStats) -> None:
     for day, group in card.groupby("date"):
         if day in staked_days:
             continue
-        eligible = group[group["p_model"].notna()]
+        eligible = group[
+            group["p_model"].notna() & ~group["competition_id"].isin(closing_odds.CUPS)
+        ]
         if rule.market_families:
             eligible = eligible[eligible["market_family"].isin(rule.market_families)]
         if eligible.empty:

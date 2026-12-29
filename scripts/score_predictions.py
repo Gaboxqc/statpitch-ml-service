@@ -14,8 +14,8 @@ import logging
 import pandas as pd
 
 from statpitch import decision_config, paths
+from statpitch.data import closing_odds, scores, store
 from statpitch.data import saved_predictions as sp
-from statpitch.data import scores, store
 
 log = logging.getLogger("score_predictions")
 
@@ -37,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
         decision_config.config().devig_method,
         now,
         cups=store.load("cups"),
+        own_prices=closing_odds.load(),
     )
     for problem, matches in (
         ("finished without a prediction saved before kickoff", report.unpredicted),

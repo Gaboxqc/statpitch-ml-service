@@ -36,7 +36,7 @@ from pathlib import Path
 import pandas as pd
 
 from statpitch import decision_config, paths
-from statpitch.data import store
+from statpitch.data import closing_odds, scores, store
 from statpitch.data.identity import ClubIndex
 from statpitch.decision import clv_tracker as clv
 from statpitch.decision.devig import devig
@@ -256,8 +256,13 @@ def settle_ledger(
     ledger_path: Path | None = None,
     results: pd.DataFrame | None = None,
     odds: pd.DataFrame | None = None,
+    own_prices: list[dict] | None = None,
 ) -> JobResult:
     """Settle pending entries against played results (FR-26).
+
+    A league pick closes at the archive's price and waits for it. A cup pick closes
+    at the last price we saved near kickoff (`own_prices`). None can turn up later,
+    so without one it gets its result and no closing price.
 
     Only entries that are still pending are touched, so a re-run is a no-op
     rather than a rewrite. An entry whose fixture has not been played yet is left
@@ -312,19 +317,28 @@ def settle_ledger(
         # Newly promoted clubs have no alias yet; the fixture list supplies one.
         index = index.learn(results, pd.read_parquet(paths.fixtures_file()))
     played = _index_results(results, index)
+    ties = scores.cup_results(results)
+    saved = closing_odds.load() if own_prices is None else own_prices
 
     waiting = 0
+    unpriced: list[str] = []
     unlisted: list[str] = []
     for entry in pending:
         _correct_price_source(entry)
-        match = _find_match(entry, played, index)
+        cup = entry.competition_id in closing_odds.CUPS
+        match = ties.get(entry.fixture_id) if cup else _find_match(entry, played, index)
         if match is None:
             if _is_overdue(entry, ran_at):
                 unlisted.append(entry.fixture_id)
             waiting += 1
             continue
-        quote = _closing_quote(entry, match["match_id"], closes)
         outcome = _one_x_two_result(entry.selection, match)
+        if cup and outcome is not None:
+            if not _settle_cup(entry, match, outcome, saved):
+                unpriced.append(entry.fixture_id)
+            result.counts["settled"] += 1
+            continue
+        quote = _closing_quote(entry, match["match_id"], closes)
         if quote is None or outcome is None:
             waiting += 1
             continue
@@ -343,8 +357,14 @@ def settle_ledger(
     if waiting:
         result.reason = (
             f"{waiting} of {len(pending)} entries remain pending: settlement needs "
-            "the result and a closing price from football-data.co.uk, which "
-            "publishes both a few days after the match."
+            "the result and, in a league, a closing price from football-data.co.uk, "
+            "which publishes both a few days after the match."
+        )
+    if unpriced:
+        result.warnings.append(
+            f"{len(unpriced)} cup pick(s) settled without a closing price, because none "
+            "was saved within 3 hours of kickoff. Is the odds timer on? "
+            + ", ".join(sorted(unpriced)[:5])
         )
     if unlisted:
         # The failure this job hid for four months: it reported "they settle on a
@@ -391,6 +411,29 @@ def _index_results(results: pd.DataFrame, index: ClubIndex) -> dict[tuple, dict]
         (row["competition_id"], row["season"], row["home_team"], row["away_team"]): row
         for row in index.apply(scored).to_dict("records")
     }
+
+
+def _settle_cup(
+    entry: clv.LedgerEntry, match: dict, outcome: clv.Result, saved: list[dict]
+) -> bool:
+    """Settle at the last price saved near kickoff. False when there is none."""
+    kickoff = scores.published_kickoff(match)
+    price = kickoff and closing_odds.closing_price(saved, entry.fixture_id, kickoff)
+    if not price:
+        clv.settle_without_closing(entry, outcome)
+        return False
+    method = decision_config.config().devig_method(entry.competition_id)
+    fair = devig([float(price["average"][name]) for name in ONE_X_TWO], method).probabilities
+    side = entry.selection.removeprefix("1x2_")
+    clv.settle(
+        entry,
+        odds_closing=float(price["best"][side]),
+        closing_price_source=clv.PriceSource.BEST,
+        result=outcome,
+        q_fair_closing=float(fair[ONE_X_TWO.index(side)]),
+        closing_captured_at=price["captured_at"],
+    )
+    return True
 
 
 def _find_match(entry: clv.LedgerEntry, played: dict[tuple, dict], index: ClubIndex):
@@ -455,8 +498,10 @@ def _load_results() -> pd.DataFrame | None:
     columns = [
         "match_id", "competition_id", "season", "date",
         "home_team", "away_team", "home_goals", "away_goals",
+        # Cups only: what a cup pick finds its result and its kickoff by.
+        "fixture_id", "kickoff_utc",
     ]
-    return pd.concat([f[columns] for f in frames], ignore_index=True)
+    return pd.concat([f.reindex(columns=columns) for f in frames], ignore_index=True)
 
 
 # --- refresh_results ----------------------------------------------------------

@@ -6,8 +6,8 @@ and lines are only ever added, like the predictions themselves. A result that is
 corrected later adds a line, and the last line of a match counts:
 `performance.current`.
 
-Cup matches are scored on the 90-minute result, as they are predicted. They have no
-closing odds yet, so they never count in the comparison with the market.
+Cup matches are scored on the 90-minute result, as they are predicted. No archive has
+their closing odds, so they are compared with the prices we saved near kickoff.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 from statpitch import paths
-from statpitch.data import performance, saved_predictions
+from statpitch.data import closing_odds, performance, saved_predictions
 from statpitch.data.football_data_live import SOURCE_TZ
 from statpitch.data.identity import ClubIndex
 from statpitch.decision.devig import DevigError, Method, devig
@@ -36,6 +36,9 @@ OUTCOMES = ("home", "draw", "away")
 #: The average closing price over all bookmakers, the benchmark the model's own
 #: tests use. The results file has had no Pinnacle price since July 2025.
 CLOSING_SOURCE = "football-data average"
+
+#: The same average for a cup, saved by us within 3 hours of kickoff.
+OWN_CLOSING_SOURCE = "The Odds API average"
 
 #: A result this late is worth a look: the source is behind, the match was
 #: postponed, or a club changed its name.
@@ -179,7 +182,7 @@ def _find_results(
     return results, found
 
 
-def _cup_results(cups: pd.DataFrame) -> dict[str, dict]:
+def cup_results(cups: pd.DataFrame) -> dict[str, dict]:
     """fixture_id -> result. Only ESPN's results carry the id we predicted under."""
     if "fixture_id" not in cups.columns:
         return {}
@@ -194,6 +197,7 @@ def _score(
     match: dict,
     kickoff: datetime,
     prices: list[float] | None,
+    source: str,
     method: Method,
     now: datetime,
 ) -> dict:
@@ -221,7 +225,7 @@ def _score(
         "log_loss": round(log_loss(model, result), 6),
         "brier": round(brier(model, result), 6),
         **{f"closing_{name}": market and round(market[name], 6) for name in OUTCOMES},
-        "closing_source": CLOSING_SOURCE if market else None,
+        "closing_source": source if market else None,
         "devig_method": method if market else None,
         "market_log_loss": round(log_loss(market, result), 6) if market else None,
     }
@@ -244,8 +248,13 @@ def score_finished(
     method_for: Callable[[str], Method],
     now: datetime,
     cups: pd.DataFrame | None = None,
+    own_prices: Iterable[dict] = (),
 ) -> Report:
-    """Score every finished match that has news since its last line."""
+    """Score every finished match that has news since its last line.
+
+    `own_prices` are the records of `closing_odds`, for the cups.
+    """
+    own_prices = list(own_prices)
     saved: dict[str, list[dict]] = defaultdict(list)
     for line in predictions:
         saved[line["fixture_id"]].append(line)
@@ -256,7 +265,7 @@ def score_finished(
     latest = {line["fixture_id"]: line for line in scored}
     results, found = _find_results(matches, fixtures, list(saved))
     if cups is not None:
-        ties = _cup_results(cups)
+        ties = cup_results(cups)
         results = [*results, *ties.values()]
         found.update({fixture_id: ties[fixture_id] for fixture_id in saved if fixture_id in ties})
     wanted = {match["match_id"] for match in found.values()}
@@ -286,8 +295,13 @@ def score_finished(
                 })
             continue
         counted_matches.add(match["match_id"])
+        closing, source = prices.get(match["match_id"]), CLOSING_SOURCE
+        if prediction["competition_id"] in closing_odds.CUPS:
+            own = closing_odds.closing_price(own_prices, fixture_id, kickoff)
+            closing = [float(own["average"][name]) for name in OUTCOMES] if own else None
+            source = OWN_CLOSING_SOURCE
         record = _score(
-            prediction, match, kickoff, prices.get(match["match_id"]),
+            prediction, match, kickoff, closing, source,
             method_for(prediction["competition_id"]), now,
         )
         if _is_news(record, previous):

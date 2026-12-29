@@ -26,7 +26,8 @@ LEDGER = "data/bet_ledger.jsonl"
 
 #: What settling a pick fills in.
 SETTLEMENT = {
-    "odds_closing", "closing_price_source", "result", "clv_pct", "clv_prob", "profit",
+    "odds_closing", "closing_price_source", "closing_captured_at", "result", "clv_pct",
+    "clv_prob", "profit",
 }
 #: What settling a row older than these fields adds to it.
 ADDED = {"evidence": "legacy", "shown": None}

@@ -145,6 +145,16 @@ def test_a_cup_fixture_states_why_no_bet_is_offered(client):
     assert body["odds_coverage"] is False
 
 
+@pytest.mark.parametrize("cup", ["UEFA.UCL", "UEFA.UEL", "GER.DFB_POKAL"])
+def test_a_cup_with_prices_does_not_claim_to_have_none(client, cup):
+    body = client.get(f"/predict/{cup}/Arsenal/Chelsea").json()
+    assert body["bet_recommendation"] is None
+    assert "Experimental and never has a stake" in body["bet_recommendation_reason"]
+    assert "no price can be obtained" not in body["bet_recommendation_reason"]
+    assert body["odds_coverage"] is False
+    assert "Experimental" in client.get(f"/backtest/{cup}").json()["reason"]
+
+
 def test_the_field_is_present_rather_than_omitted(client):
     """A missing key is indistinguishable from a client-side bug."""
     body = client.get("/predict/UEFA.UCL/Arsenal/Chelsea").json()

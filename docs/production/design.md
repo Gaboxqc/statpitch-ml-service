@@ -115,7 +115,7 @@ Today the settled bets and results are for Pro accounts only.
 
 **Gain over the closing price:** fair probability at the close over the one when picked, minus 1, both from the average price without the bookmaker's cut. Comparing best prices flatters the result, because the live best comes from more bookmakers.
 
-**Closing price source:** football-data.co.uk for the leagues, as now. For cups, the last Pinnacle price saved within 3 hours of kickoff. If there is none, the pick settles without a closing-price result.
+**Closing price source:** football-data.co.uk for the leagues, as now. For cups, the last average price of all bookmakers saved within 3 hours of kickoff, because the gain above is defined on the average. If there is none, the pick settles without a closing-price result. *Corrected 2026-12-29 with Gabox's yes:* this said the last Pinnacle price, which contradicted the gain.
 
 **gabox-api, additive migrations, each with the task that needs it**
 - new table `statpitch_performance` (task 14): scope and key (the total, a competition or a model version), matches, model and market log loss, Brier, gap to the market, margin of error, minimum reached, updated at.

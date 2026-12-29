@@ -453,6 +453,14 @@ competitions get predictions, brackets and simulations; they never get a bet
 recommendation, and the API says so per request with a stated reason rather than
 omitting the field.
 
+*Changed 2026-12-29.* UCL, UEL and the DFB-Pokal can get **Experimental** picks. The
+rule is the one of §5, but nothing has measured it on a cup, so these picks never
+have a stake and stay out of the Proven results. They close at the average
+bookmaker price that `closing-odds.yml` saves within 3 hours of kickoff. A match
+without such a price gets its result only and counts in no average. Pinnacle's cut
+is larger on some cups (7.6% on a Coppa Italia match against 4.5% in England), so
+fewer of their prices can qualify.
+
 *Extended 2026-09-04.* The Primeira Liga, Eredivisie and Süper Lig were added.
 football-data.co.uk publishes `P1`/`N1`/`T1` on the identical modern-era schema
 (`AvgC*`, `PSC*`, `AHCh`, kickoff times) back to 1994/95, and The Odds API
@@ -485,10 +493,10 @@ opposite direction.
 
 *Refined 2026-08-24.* `odds_coverage` is now the conjunction of two flags that
 were always distinct: `live_odds_coverage` (a price can be obtained) and
-`benchmark_coverage` (history exists to validate against). They still move
-together, and they will not for long — a keyed odds feed would give the cups
-prices whose closing-odds history stays empty forever. A bet needs both, and a
-gate reading one flag could not tell that apart from full coverage.
+`benchmark_coverage` (history exists to validate against). They moved together until
+2026-12-29, when UCL, UEL and the DFB-Pokal got live prices without a history. A
+staked bet needs both, and a gate reading one flag could not tell that apart from
+full coverage.
 
 **Cup fixtures were absent entirely for a period, and the model card did not
 know.** openfootball stopped publishing every cup file; the fixture artifact

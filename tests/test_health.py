@@ -384,6 +384,8 @@ def script(monkeypatch):
     monkeypatch.setattr(module.health, "check_results", lambda *a, **kw: {"results": None})
     monkeypatch.setattr(module.health, "check_odds_key", lambda: {"odds-key": None})
     monkeypatch.setattr(module.health, "check_mlflow", lambda: {"mlflow": None})
+    monkeypatch.setattr(module, "model_inputs", lambda listed: None)
+    monkeypatch.setattr(module.model_health, "check_model", lambda inputs: {"accuracy": None})
     module.reported = []
     monkeypatch.setattr(module.alerts, "report", lambda found, *a: module.reported.append(found))
     monkeypatch.setattr(module.alerts, "close_tests", lambda *a: module.reported.append("tests"))
@@ -393,7 +395,7 @@ def script(monkeypatch):
 def test_a_normal_run_reports_everything_and_closes_the_tests(script):
     assert script.main([]) == 0
     findings, tests = script.reported
-    assert {"results", "odds-key", "mlflow", "odds-timer"} <= set(findings)
+    assert {"results", "odds-key", "mlflow", "odds-timer", "accuracy"} <= set(findings)
     assert tests == "tests"
 
 
@@ -401,6 +403,15 @@ def test_a_check_that_could_not_look_turns_the_job_red_after_reporting(script, m
     monkeypatch.setattr(script.health, "check_odds_key", dict)
     assert script.main([]) == 1
     assert len(script.reported) == 2
+
+
+def test_a_model_that_cannot_be_checked_does_not_silence_the_other_alerts(script, monkeypatch):
+    def broken(listed):
+        raise RuntimeError("the release can't be downloaded")
+    monkeypatch.setattr(script, "model_inputs", broken)
+    assert script.main([]) == 1
+    findings, _ = script.reported
+    assert "mlflow" in findings and "accuracy" not in findings
 
 
 def test_a_dry_run_touches_no_issue(script):

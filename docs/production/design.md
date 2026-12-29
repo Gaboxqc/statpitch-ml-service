@@ -153,7 +153,7 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 **Explanations:** give the model only that match's facts → it writes 2 to 3 sentences → the checker extracts every number and club name and compares them with the facts → any mismatch, or words such as "guaranteed", means the template is used.
 **Limit of the checker:** it catches false numbers and names. A wrong claim without either, such as "in great form", can slip through, so the prompt bans claims that aren't in the facts and I review a sample by hand.
 
-**Health check (daily, and after every failed job):** runs the R5 checks and opens, updates or closes one GitHub issue per problem ([decision 010](../../decisions/010-alerts.md)). The accuracy alert compares the last 400 scored matches with the validated gap and fires beyond 3 standard errors, to avoid false alarms.
+**Health check (daily, and after every failed job):** runs the R5 checks and opens, updates or closes one GitHub issue per problem ([decision 010](../../decisions/010-alerts.md)). The accuracy alert compares the last 400 scored league matches, from the first 100 on, with the validated gap. It opens above 3 standard errors, to avoid false alarms, and closes below 2, so that it does not open and close again and again.
 
 ## 7. Error cases
 

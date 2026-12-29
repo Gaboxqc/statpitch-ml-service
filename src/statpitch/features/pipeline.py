@@ -17,11 +17,12 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from statpitch import paths, taxonomy
+from statpitch import decision_config, paths, taxonomy
 from statpitch.data import club_elo as ce
 from statpitch.data import store
 from statpitch.data.identity import ClubIndex, IdentityError, merge_conflicts
 from statpitch.features import build as fb
+from statpitch.models import training
 from statpitch.models.european import TABLE_FORMATS
 from statpitch.models.implied_goals import rates_by_match
 from statpitch.models.ratings import RatingBook
@@ -30,6 +31,9 @@ log = logging.getLogger(__name__)
 
 #: A live column may be this much emptier than in training before it is a fault.
 MAX_COVERAGE_GAP = 0.25
+
+#: How many of the latest seasons the model learned from stand for "training".
+BASELINE_SEASONS = 2
 
 #: In a cup, a result this close to a listed date is that fixture, not another meeting.
 MAX_RESCHEDULE_DAYS = 5
@@ -174,16 +178,22 @@ def coverage_gap(
 ) -> dict[str, float]:
     """Columns the live rows are missing far more often than recent training rows.
 
-    Compared competition by competition over each one's latest two seasons, because
-    a league without Understat coverage has no xG in training either, and that is
-    not a fault.
+    Compared competition by competition over the latest two seasons the model learned
+    from, because a league without Understat coverage has no xG in training either,
+    and that is not a fault. The current season is not one of them: a fault that
+    lasts would become its own yardstick.
+
+    It can't see a source that stopped, because form and ratings keep their last
+    values. `ops.model_health.check_sources` looks for that.
     """
+    holdout = decision_config.config().benchmark.model_holdout_season
     gaps: dict[str, float] = {}
     for competition_id, live in upcoming.groupby("competition_id"):
         seen = history[history["competition_id"] == competition_id]
-        if seen.empty:
+        seasons = training.eligible_seasons(seen, holdout)[-BASELINE_SEASONS:]
+        if not seasons:
             continue
-        recent = seen[seen["season"].isin(sorted(seen["season"].unique())[-2:])]
+        recent = seen[seen["season"].isin(seasons)]
         gap = live[columns].isna().mean() - recent[columns].isna().mean()
         for column, value in gap[gap > MAX_COVERAGE_GAP].items():
             gaps[f"{competition_id}:{column}"] = round(float(value), 3)

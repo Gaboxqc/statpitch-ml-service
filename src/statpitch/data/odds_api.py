@@ -1,8 +1,8 @@
 """The Odds API — cup fixtures and prices behind one key (Plan §4 Phase D).
 
 The only source found that covers every competition in the taxonomy,
-including the six cups that have no keyless option: openfootball stopped
-publishing them, and OpenLigaDB covers Germany alone.
+including the four cups that have no other option: openfootball stopped
+publishing them, and `data.espn` reads the other three.
 
 Without a key this module is a no-op. Every entry point returns None and the
 caller keeps whatever it already had, exactly as `api_football` and
@@ -95,7 +95,7 @@ SPORT_KEYS: dict[str, str] = {
 
 #: Competitions with no free alternative, which is what this key buys.
 #:
-#: TUR.SUPERLIG is here for a different reason than the six cups, and the
+#: TUR.SUPERLIG is here for a different reason than the four cups, and the
 #: difference is worth keeping visible. The cups are structurally unsourced —
 #: openfootball stopped publishing cup files. Turkey is unsourced *this season*:
 #: `openfootball/europe` carries `turkey/2025-26_tr1.txt` but has not published
@@ -111,7 +111,7 @@ SPORT_KEYS: dict[str, str] = {
 #: would not collide — see the note there.
 UNSOURCED_WITHOUT_A_KEY = (
     "ENG.FA_CUP", "ESP.COPA_DEL_REY", "ITA.COPPA_ITALIA",
-    "FRA.COUPE_DE_FRANCE", "UEFA.UCL", "UEFA.UEL",
+    "FRA.COUPE_DE_FRANCE",
     "TUR.SUPERLIG",
 )
 
@@ -381,8 +381,8 @@ def build_all_schedules(
     """Fixtures for the competitions nothing else can reach. Costs no credits.
 
     Defaults to those with no keyless alternative rather than to every one:
-    the five leagues come from openfootball and the DFB-Pokal from OpenLigaDB,
-    both of which supply a round label that this source cannot.
+    the leagues come from openfootball and the other cups from ESPN, both of
+    which supply a round label that this source cannot.
     """
     if not configured():
         log.info(

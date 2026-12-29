@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         scores.load(),
         decision_config.config().devig_method,
         now,
+        cups=store.load("cups"),
     )
     for problem, matches in (
         ("finished without a prediction saved before kickoff", report.unpredicted),

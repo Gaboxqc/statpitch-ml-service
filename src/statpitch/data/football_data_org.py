@@ -9,7 +9,8 @@ was the designed correction and its free plan turned out to cover seasons
 This source was chosen after measuring the alternatives rather than from a
 listing:
 
-    ESPN               keyless, all leagues, 403 from this host
+    ESPN               keyless, all leagues, 403 for this project's usual
+                       User-Agent (`data.espn` uses it for the cups)
     TheSportsDB        free test key returns ONE event per league
     OpenLigaDB         keyless and complete, German leagues only
     football-data.org  free key, all five leagues          <- this

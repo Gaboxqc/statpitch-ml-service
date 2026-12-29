@@ -15,11 +15,10 @@ how old the answer is instead of inferring freshness from the fact that a
 response arrived. Roadmap §11 puts the rebuild on the weekly schedule alongside
 the retrain; until then this is run by hand.
 
-Cups are expected to be missing. At the time of writing every 2026-27 league
-schedule is published while every domestic cup and continental file still 404s,
-because those draws have not been made. An empty cup is normal, not a failure,
-and the script reports what it found per competition rather than failing on
-absence.
+The Champions League, the Europa League and the DFB-Pokal come from ESPN, and
+only from ESPN (decision 006). When it can't be read, the matches we already had
+stay on the list. An empty cup is normal, not a failure: its next round may not be
+drawn yet.
 """
 
 from __future__ import annotations
@@ -27,15 +26,15 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
 
-from statpitch import paths
-from statpitch.data import odds_api
+from statpitch import paths, taxonomy
+from statpitch.data import espn, odds_api
 from statpitch.data import openfootball as of
-from statpitch.data import openligadb as old
-from statpitch.data.http import PoliteSession
+from statpitch.data.http import FetchError, PoliteSession
+from statpitch.data.identity import ClubIndex
 from statpitch.env import load_dotenv
 
 log = logging.getLogger("build_fixtures")
@@ -65,12 +64,12 @@ LOOKBACK_DAYS = 5
 #: Fixture sources, best first. Ties are broken here rather than by row count,
 #: because "which source has more rows" is a coin toss that changes weekly.
 #:
-#: openfootball and OpenLigaDB win over the Odds API on the two things a fixture
+#: ESPN and openfootball win over the Odds API on the two things a fixture
 #: is consumed for: they publish a round label, which `taxonomy.resolve_format`
 #: needs and the Odds API cannot supply (its rows carry
 #: `stage_confirmed=false`), and they write formal club names, which is the
 #: spelling `map_fixture_clubs` already has aliases for.
-SOURCE_PRIORITY = ("openfootball", "openligadb", "odds_api")
+SOURCE_PRIORITY = ("espn", "openfootball", "odds_api")
 
 
 def _one_source_per_competition(frame: pd.DataFrame) -> pd.DataFrame:
@@ -91,23 +90,96 @@ def _one_source_per_competition(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(keep, ignore_index=True)
 
 
-def build(
-    seasons: list[int], horizon_days: int, lookback_days: int = LOOKBACK_DAYS
+def _espn_cups(previous: pd.DataFrame, today: date, first: date, last: date) -> pd.DataFrame:
+    """The cup matches ESPN lists, plus those it should have listed and didn't.
+
+    A failed or shortened reply must not take a published match off the site.
+    """
+    session, clubs = espn.new_session(), espn.Clubs()
+    held = previous[previous["source"] == "espn"] if not previous.empty else previous
+    frames = []
+    for competition_id in espn.LEAGUES:
+        before = held[held["competition_id"] == competition_id] if not held.empty else held
+        try:
+            reading = espn.read(competition_id, first, last, session=session, clubs=clubs)
+        except (FetchError, espn.EspnError) as exc:
+            log.error("%s: ESPN not read (%s); keeping the %d match(es) we had",
+                      competition_id, exc, len(before))
+            frames.append(before)
+            continue
+        for reason in reading.left_out:
+            log.warning("left out: %s", reason)
+        if not before.empty:
+            missing = before[
+                ~before["api_event_id"].isin(reading.seen)
+                & (before["date"] >= pd.Timestamp(today))
+                & (before["date"] <= pd.Timestamp(last))
+            ]
+            if not reading.scheduled.empty:
+                # The same tie under a new id is not missing.
+                missing = missing[~missing["fixture_id"].isin(reading.scheduled["fixture_id"])]
+            if not missing.empty:
+                log.warning("%s: no longer in ESPN's list, kept as it was: %s",
+                            competition_id, ", ".join(missing["fixture_id"]))
+                frames.append(missing)
+        frames.append(reading.scheduled)
+    frames = [frame for frame in frames if not frame.empty]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def _use_league_names(
+    cups: pd.DataFrame, listed: pd.DataFrame, previous: pd.DataFrame, index: ClubIndex
 ) -> pd.DataFrame:
+    """Show a club under the name its league's matches already use.
+
+    The site would otherwise treat "Manchester City" and "Manchester City FC" as
+    two clubs. If the league's list is missing today, last time's name stays.
+    """
+    names = {
+        index.canonical(name): name
+        for row in listed.itertuples()
+        if taxonomy.get(row.competition_id).competition_type == "league"
+        for name in (row.home_team, row.away_team)
+    }
+    before = {}
+    if not previous.empty:
+        before = previous.drop_duplicates("fixture_id").set_index("fixture_id")
+        before = before[["home_team", "away_team"]].to_dict("index")
+
+    out = cups.copy()
+    for side in ("home_team", "away_team"):
+        out[side] = [
+            names.get(index.canonical(name)) or before.get(fixture_id, {}).get(side) or name
+            for fixture_id, name in zip(cups["fixture_id"], cups[side], strict=True)
+        ]
+    return out
+
+
+def build(
+    seasons: list[int],
+    horizon_days: int,
+    lookback_days: int = LOOKBACK_DAYS,
+    previous: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """The upcoming matches of every source. `previous` is the list this replaces."""
+    previous = pd.DataFrame() if previous is None else previous
+    now = datetime.now(UTC).date()
     session = PoliteSession()
     sources = [of.build_all_schedules(seasons, session=session)]
 
-    # openfootball stopped publishing cup files entirely, so the cup competitions
-    # come from wherever else they can be had. OpenLigaDB is keyless and covers
-    # the DFB-Pokal with confirmed UTC kickoffs and a round label; the other six
-    # cups have no free source and are reported as absent per competition.
-    sources.append(old.build_all_schedules(seasons, session=session))
-
-    # The six cups nothing free can reach. Costs no credits — the Odds API's
-    # /events endpoint is free and only /odds is metered — but it needs a key,
-    # and without one this returns nothing and says which competitions that
-    # leaves uncovered.
+    # The four national cups nothing free can reach, and Turkey. Costs no credits
+    # — the Odds API's /events endpoint is free and only /odds is metered — but it
+    # needs a key, and without one this returns nothing and says which competitions
+    # that leaves uncovered.
     sources.append(odds_api.build_all_schedules(session=session))
+
+    cups = _espn_cups(
+        previous, now, now - timedelta(days=lookback_days), now + timedelta(days=horizon_days)
+    )
+    if not cups.empty:
+        others = [f for f in sources if not f.empty]
+        listed = pd.concat(others, ignore_index=True) if others else pd.DataFrame()
+        sources.append(_use_league_names(cups, listed, previous, ClubIndex.load()))
 
     populated = [f for f in sources if not f.empty]
     if not populated:
@@ -132,7 +204,7 @@ def build(
     # per competition instead of per fixture is what makes that a non-event.
     frame = _one_source_per_competition(frame)
 
-    today = pd.Timestamp(datetime.now(UTC).date())
+    today = pd.Timestamp(now)
     floor = today - pd.Timedelta(days=lookback_days)
     horizon = today + pd.Timedelta(days=horizon_days)
     upcoming = frame[(frame["date"] >= floor) & (frame["date"] <= horizon)]
@@ -160,7 +232,9 @@ def main() -> int:
         current = now.year if now.month >= 7 else now.year - 1
         args.seasons = [current, current + 1]
 
-    frame = build(args.seasons, args.horizon_days, args.lookback_days)
+    destination = paths.fixtures_file()
+    previous = pd.read_parquet(destination) if destination.exists() else None
+    frame = build(args.seasons, args.horizon_days, args.lookback_days, previous)
     if frame.empty:
         log.error("no fixtures found for seasons %s — artifact not written", args.seasons)
         return 1
@@ -170,7 +244,6 @@ def main() -> int:
     frame["generated_at"] = generated_at
 
     paths.ensure_dirs()
-    destination = paths.fixtures_file()
     frame.to_parquet(destination, index=False)
 
     by_competition = frame.groupby("competition_id").size().sort_values(ascending=False)
@@ -183,13 +256,13 @@ def main() -> int:
 
     log.info("by source: %s", json.dumps(frame.groupby("source").size().to_dict()))
 
-    missing = sorted(set(of.SCHEDULE_SOURCES) - set(by_competition.index))
+    missing = sorted((set(of.SCHEDULE_SOURCES) | set(espn.LEAGUES)) - set(by_competition.index))
     if missing:
         # Two different absences, and conflating them is how a dead upstream
         # source hides for a fortnight. A cup with no published draw genuinely
         # has nothing to publish; a cup with no source at all will never publish
         # anything, however long you wait.
-        sourced = set(of.SCHEDULE_SOURCES) | set(old.COMPETITIONS)
+        sourced = set(of.SCHEDULE_SOURCES) | set(espn.LEAGUES)
         undrawn = [c for c in missing if c in sourced]
         unsourced = [c for c in missing if c not in sourced]
         if undrawn:

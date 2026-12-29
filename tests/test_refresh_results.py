@@ -5,7 +5,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from statpitch.data import football_data, openfootball, refresh, store, understat
+from statpitch.data import espn, football_data, openfootball, refresh, store, understat
+from statpitch.data.http import FetchError
 
 
 def _matches(n: int) -> pd.DataFrame:
@@ -34,6 +35,7 @@ def sources(tmp_path, monkeypatch):
     monkeypatch.setattr(football_data, "download_all", lambda **_: [])
     monkeypatch.setattr(football_data, "build", lambda _: (state["matches"], pd.DataFrame()))
     monkeypatch.setattr(openfootball, "build_all", down)
+    monkeypatch.setattr(espn, "Clubs", down)
     monkeypatch.setattr(understat, "fetch_all", down)
     return state
 
@@ -71,3 +73,69 @@ def test_a_truncated_download_cannot_delete_results(sources):
 )
 def test_the_season_turns_over_in_july(today, season):
     assert refresh.current_season(pd.Timestamp(today)) == season
+
+
+# --- the cups -----------------------------------------------------------------
+
+def _results(competition_id: str, n: int, source: str = "espn") -> pd.DataFrame:
+    return pd.DataFrame({
+        "match_id": [f"{competition_id}|{i}" for i in range(n)],
+        "competition_id": competition_id, "season": "2026-2027", "season_start_year": 2026,
+        "home_goals": 1, "away_goals": 0, "source": source,
+    })
+
+
+@pytest.fixture
+def cups(sources, monkeypatch):
+    """Refreshes with these results per cup, or an error. Missing means none."""
+    monkeypatch.setattr(espn, "Clubs", lambda: None)
+
+    def go(openfootball_rows=None, left_out=(), **answers):
+        monkeypatch.setattr(
+            openfootball, "build_all",
+            lambda _: pd.DataFrame() if openfootball_rows is None else openfootball_rows,
+        )
+
+        def read(competition_id, first, last, *, session, clubs):
+            answer = answers.get(competition_id.replace(".", "_"), 0)
+            if isinstance(answer, Exception):
+                raise answer
+            played = _results(competition_id, answer) if answer else pd.DataFrame()
+            return espn.Reading(played=played, left_out=list(left_out))
+
+        monkeypatch.setattr(espn, "read", read)
+        report = refresh.refresh(2026)
+        held = store.load("cups")
+        counts = {} if held.empty else held["competition_id"].value_counts().to_dict()
+        return counts, " / ".join(report.problems)
+
+    return go
+
+
+def test_cup_results_are_stored_and_openfootball_is_not_needed(cups):
+    counts, problems = cups(UEFA_UCL=3, GER_DFB_POKAL=2)
+    assert counts == {"UEFA.UCL": 3, "GER.DFB_POKAL": 2}
+    assert "openfootball has no files" in problems
+
+
+def test_both_sources_are_kept_and_espn_wins_for_its_cups(cups):
+    rows = pd.concat([_results("ENG.FA_CUP", 4, "openfootball"),
+                      _results("UEFA.UCL", 1, "openfootball")])
+    assert cups(rows, UEFA_UCL=3)[0] == {"ENG.FA_CUP": 4, "UEFA.UCL": 3}
+
+
+@pytest.mark.parametrize("bad", [FetchError("down"), espn.EspnError("not a scoreboard"), 2, 0])
+def test_a_failed_or_short_cup_keeps_its_results_and_the_others_still_grow(cups, bad):
+    cups(UEFA_UCL=3, UEFA_UEL=1)
+    counts, problems = cups(UEFA_UCL=bad, UEFA_UEL=5)
+    assert counts == {"UEFA.UCL": 3, "UEFA.UEL": 5}
+    assert "UEFA.UCL has" in problems and "keeping ours" in problems
+
+
+def test_a_result_that_was_left_out_is_reported(cups):
+    assert "unknown club" in cups(left_out=["UEFA.UCL: unknown club"], UEFA_UCL=1)[1]
+
+
+def test_no_cup_results_at_all_is_reported(cups):
+    counts, problems = cups()
+    assert counts == {} and "cups not refreshed" in problems

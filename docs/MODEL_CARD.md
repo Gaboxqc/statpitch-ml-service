@@ -496,7 +496,8 @@ carried five leagues and nothing else while the FR-9 entrant prior, the FR-8
 extra-time model and the FR-20 bracket simulator sat complete and idle. Two
 sources now cover two of the seven competitions — OpenLigaDB keylessly for the
 DFB-Pokal, and The Odds API behind a key for the rest, whose `/events` endpoint
-costs no credits. Restoring them exposed two prediction defects that had never
+costs no credits. *(Since 2026-12-29 ESPN supplies the Champions League, the Europa
+League and the DFB-Pokal, results included; The Odds API supplies the other four.)* Restoring them exposed two prediction defects that had never
 been reachable: see §8.
 
 **~~No live odds.~~ Live odds exist; the rule that used them does not.**

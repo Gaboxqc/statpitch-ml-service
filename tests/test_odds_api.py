@@ -234,17 +234,17 @@ def test_nothing_keyless_reaches_the_competitions_this_key_is_spent_on():
     """Each entry is mapped to a keyless source that does not currently answer.
 
     `in of.SCHEDULE_SOURCES` is the mapped-but-404 state: the path is right and
-    upstream has not published the file. That is true of the six cups
+    upstream has not published the file. That is true of the four cups
     permanently — openfootball stopped publishing cup files — and of
     TUR.SUPERLIG for as long as `turkey/{season}_tr1.txt` is missing. Spending a
     (free) /events call on a competition another source already answers would
     double-list it, which is what `build_fixtures` now collapses.
     """
+    from statpitch.data import espn
     from statpitch.data import openfootball as of
-    from statpitch.data import openligadb as old
 
     for competition_id in odds_api.UNSOURCED_WITHOUT_A_KEY:
-        assert competition_id not in old.COMPETITIONS
+        assert competition_id not in espn.LEAGUES
         assert competition_id in of.SCHEDULE_SOURCES  # mapped, but 404 upstream
 
 

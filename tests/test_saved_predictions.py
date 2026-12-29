@@ -236,3 +236,23 @@ def test_a_kickoff_without_a_time_zone_is_refused():
 def test_two_matches_are_never_mixed():
     with pytest.raises(ValueError, match="more than one match"):
         sp.counted([line(at("09:00"), None), line(at("09:00"), None, fixture_id=EVERTON)])
+
+
+# --- cups ---------------------------------------------------------------------
+
+def test_a_cup_kickoff_comes_from_the_list_and_costs_no_request(run, tmp_path):
+    """ESPN's list has the exact time. The unlabelled `kickoff` still doesn't count."""
+    tie = "UEFA.UCL|2026-2027|league_phase|Internazionale|Liverpool"
+    predictions = pd.concat([
+        table(),
+        table().iloc[:1].assign(fixture_id=tie, competition_id="UEFA.UCL"),
+    ])
+    pd.DataFrame({
+        "fixture_id": [tie, ARSENAL], "date": pd.Timestamp(2027, 1, 2),
+        "kickoff": ["20:00", "11:00"], "kickoff_utc": ["2027-01-02T20:00:00+00:00", None],
+    }).to_parquet(tmp_path / "processed" / "fixtures.parquet")
+    # `run` checks that only ENG.PL was asked for.
+    saved = {r["fixture_id"]: r["kickoff_utc"] for r in run(at("10:00"), BOTH, predictions)}
+    assert saved[tie] == "2027-01-02T20:00:00+00:00"
+    assert saved[ARSENAL] == "2027-01-02T15:00:00+00:00"
+    assert len(run(at("20:30"), BOTH, predictions)) == 3, "the match has started"

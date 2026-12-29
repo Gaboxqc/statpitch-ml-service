@@ -5,8 +5,8 @@ already: a monthly retrain, a promotion gate, weekly predictions. Nothing fetche
 the results they were all waiting for.
 
 Each source fails on its own. football-data.co.uk is required, because without
-league results there is nothing to refresh. openfootball's cups and Understat's xG
-improve the features and are reported when missing, not fatal.
+league results there is nothing to refresh. The cups (ESPN and openfootball) and
+Understat's xG improve the features and are reported when missing, not fatal.
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from statpitch.data import football_data, openfootball, store, understat
+from statpitch.data import espn, football_data, openfootball, store, understat
+from statpitch.data.http import FetchError
 
 log = logging.getLogger(__name__)
 
@@ -55,23 +56,61 @@ def refresh(season: int | None = None) -> RefreshReport:
 
     for table, step in (("cups", _refresh_cups), ("match_xg", _refresh_xg)):
         try:
-            report.added[table] = step(season)
+            report.added[table] = step(season, report)
         except Exception as exc:
             log.exception("refresh: %s failed", table)
             report.problems.append(f"{table} not refreshed: {exc}")
     return report
 
 
-def _refresh_cups(season: int) -> int:
+def _refresh_cups(season: int, report: RefreshReport) -> int:
+    fetched: dict[str, pd.DataFrame] = {}
     frame = openfootball.build_all([season])
     if frame.empty:
-        raise openfootball.OpenFootballError(f"no cup files for {season}")
-    # A schedule lists matches still to come; only results belong in the log.
-    played = frame[frame["home_goals"].notna() & frame["away_goals"].notna()]
-    return store.write_season("cups", played.reset_index(drop=True))
+        report.problems.append(f"cups: openfootball has no files for {season}")
+    else:
+        # A schedule lists matches still to come; only results belong in the log.
+        played = frame[frame["home_goals"].notna() & frame["away_goals"].notna()]
+        fetched = {str(c): rows for c, rows in played.groupby("competition_id")}
+    fetched.update(_espn_results(season, report))
+
+    held = store.load("cups")
+    if not held.empty:
+        # One competition that can't be read must not hold back the others.
+        for competition_id, rows in held[held["season_start_year"] == season].groupby(
+            "competition_id"
+        ):
+            new = fetched.get(str(competition_id), pd.DataFrame())
+            if len(new) < len(rows):
+                report.problems.append(
+                    f"cups: {competition_id} has {len(new)} results, fewer than the "
+                    f"{len(rows)} we hold; keeping ours"
+                )
+                fetched[str(competition_id)] = rows
+    frames = [rows for rows in fetched.values() if not rows.empty]
+    if not frames:
+        raise RuntimeError(f"no cup results for {season}")
+    return store.write_season("cups", pd.concat(frames, ignore_index=True))
 
 
-def _refresh_xg(season: int) -> int:
+def _espn_results(season: int, report: RefreshReport) -> dict[str, pd.DataFrame]:
+    """This season's results of the cups ESPN supplies. Failures are reported."""
+    first = pd.Timestamp(season, SEASON_START_MONTH, 1)
+    last = min(pd.Timestamp.now(tz="UTC").tz_localize(None), first + pd.DateOffset(months=11))
+    session, clubs = espn.new_session(), espn.Clubs()
+    fetched = {}
+    for competition_id in espn.LEAGUES:
+        try:
+            reading = espn.read(competition_id, first, last, session=session, clubs=clubs)
+        except (FetchError, espn.EspnError) as exc:
+            report.problems.append(f"cups: {competition_id} not read from ESPN: {exc}")
+            continue
+        report.problems.extend(f"cups: left out: {reason}" for reason in reading.left_out)
+        fetched[competition_id] = reading.played
+    return fetched
+
+
+def _refresh_xg(season: int, report: RefreshReport) -> int:
     fetched = understat.fetch_all(first_season=season, last_season=season)
     if fetched.empty:
         raise understat.UnderstatError(f"no xG for {season}")

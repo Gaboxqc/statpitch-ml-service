@@ -6,9 +6,10 @@ one line in a monthly file, and lines are only ever added. The commit that adds 
 line shows when it was made; `scripts/check_append_only.py` shows that it hasn't
 changed since.
 
-The kickoff in `fixtures.parquet` is never used. It is local time until an odds
-feed corrects it, so it can be two hours late, and a prediction made during the
-match would pass. Kickoffs come from The Odds API's match list, which is in UTC.
+The `kickoff` in `fixtures.parquet` is never used. For a league it is local time
+until an odds feed corrects it, so it can be two hours late, and a prediction made
+during the match would pass. League kickoffs come from The Odds API's match list,
+which is in UTC, and cup kickoffs from ESPN's `kickoff_utc`.
 """
 
 from __future__ import annotations
@@ -95,6 +96,17 @@ def kickoffs(events: pd.DataFrame, predictions: pd.DataFrame) -> dict[str, datet
             starts = pd.Timestamp(f"{row.date:%Y-%m-%d} {row.kickoff}", tz="UTC")
             found[fixture_id] = starts.to_pydatetime()
     return found
+
+
+def listed_kickoffs(fixtures: pd.DataFrame) -> dict[str, datetime]:
+    """fixture_id -> kickoff, for the matches whose list gives an exact one."""
+    if "kickoff_utc" not in fixtures.columns:
+        return {}
+    timed = fixtures[fixtures["kickoff_utc"].notna()]
+    return {
+        str(fixture_id): _instant(stamp)
+        for fixture_id, stamp in zip(timed["fixture_id"], timed["kickoff_utc"], strict=True)
+    }
 
 
 def to_records(

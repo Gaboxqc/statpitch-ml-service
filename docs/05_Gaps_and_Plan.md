@@ -341,6 +341,9 @@ The original plan for this phase follows, superseded above.
 
 ### Phase D — cups — **partly done; 1 of 7, and the rest need a credential**
 
+*Superseded 2026-12-29: the Champions League, Europa League and DFB-Pokal now come
+from ESPN (`data/espn.py`, task 18), and `openligadb.py` is gone.*
+
 Delivered: `src/statpitch/data/openligadb.py` (keyless), merged into
 `build_fixtures.py`, the `odds_coverage` split, and the FR-9 fill in
 `precompute_predictions.py`. **Cup fixtures are in the artifact for the first

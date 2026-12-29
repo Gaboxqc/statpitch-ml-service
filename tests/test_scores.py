@@ -266,3 +266,56 @@ def test_a_number_that_is_not_json_writes_nothing(tmp_path):
     with pytest.raises(ValueError):
         scores.append([good, bad], NEXT_DAY, tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+# --- cups ---------------------------------------------------------------------
+
+TIE = "UEFA.UCL|2026-2027|round_of_16|Internazionale|Liverpool"
+
+
+def tie(fixture_id: str = TIE, **changes) -> pd.DataFrame:
+    return pd.DataFrame([{
+        "match_id": "UEFA.UCL|2027-01-02|round_of_16|Internazionale|Liverpool",
+        "fixture_id": fixture_id, "competition_id": "UEFA.UCL", "season": "2026-2027",
+        "date": pd.Timestamp(2027, 1, 2), "kickoff_utc": "2027-01-02T15:00:00+00:00",
+        "home_team": "Internazionale", "away_team": "Liverpool",
+        "home_goals": 1, "away_goals": 1, "home_goals_aet": 2, "away_goals_aet": 1, **changes,
+    }])
+
+
+def score_cup(cups, *lines, now=NEXT_DAY):
+    saved = lines or (prediction(fixture_id=TIE, competition_id="UEFA.UCL"),)
+    return scores.score_finished(
+        saved, result(), closing(), pd.DataFrame(), [], lambda _: "proportional", now, cups=cups
+    )
+
+
+def test_a_cup_match_is_scored_on_90_minutes_and_without_the_market():
+    """1-1 after 90 minutes and 2-1 after extra time is a draw: -ln(0.3)."""
+    (record,) = score_cup(tie()).records
+    assert (record["fixture_id"], record["result"]) == (TIE, "draw")
+    assert record["log_loss"] == pytest.approx(-math.log(0.3), abs=1e-6)
+    assert record["market_log_loss"] is None and record["closing_source"] is None
+
+
+def test_the_same_clubs_in_another_round_are_another_match():
+    other = tie(TIE.replace("round_of_16", "league_phase"))
+    report = score_cup(other, now=at("09:00", day=6))
+    assert report.records == [] and report.overdue == [TIE]
+
+
+def test_a_cup_prediction_after_kickoff_is_never_scored():
+    late = prediction(at("15:30"), at("17:00"), fixture_id=TIE, competition_id="UEFA.UCL")
+    report = score_cup(tie(), late)
+    assert report.records == []
+
+
+def test_cup_results_from_before_espn_have_no_id_and_are_skipped():
+    old = tie().drop(columns=["fixture_id", "kickoff_utc"])
+    assert score_cup(old).records == []
+    assert score_cup(pd.concat([old, tie()], ignore_index=True)).records != []
+
+
+def test_a_cup_match_without_a_prediction_is_reported():
+    report = score_cup(tie(), prediction())
+    assert report.unpredicted == ["UEFA.UCL|2027-01-02|round_of_16|Internazionale|Liverpool"]

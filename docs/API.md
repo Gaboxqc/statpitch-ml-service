@@ -227,6 +227,7 @@ week or two old, treat kickoff times as provisional.
   "format": "round_robin",
   "date": "2026-08-16",
   "kickoff": null,
+  "kickoff_utc": null,
   "date_confirmed": false,
   "home_team": "Club Atlético de Madrid",
   "away_team": "Málaga CF",
@@ -256,6 +257,7 @@ list.** The other 88% sit on a matchday placeholder.
 |---|---|
 | `kickoff` | `"20:00"`, or `null` when none was published |
 | `date_confirmed` | `true` only when `kickoff` is present |
+| `kickoff_utc` | The exact start, `"2027-01-19T17:45:00+00:00"`. Champions League, Europa League and DFB-Pokal only; `null` elsewhere, or while the time is unknown |
 
 Practical consequences:
 

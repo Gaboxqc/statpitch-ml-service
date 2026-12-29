@@ -47,6 +47,8 @@ from statpitch import paths, taxonomy
 from statpitch.data import club_elo as ce
 from statpitch.data import store
 from statpitch.data.http import FetchError, PoliteSession
+from statpitch.data.identity import ClubIndex
+from statpitch.data.refresh import current_season
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
 log = logging.getLogger("fetch_league_club_elo")
@@ -107,6 +109,25 @@ def clubs_needed(competition_ids: list[str]) -> dict[str, str]:
     return needed
 
 
+def cup_clubs_needed(roster: pd.DataFrame) -> dict[str, str]:
+    """The rated clubs in this season's ESPN cups -> the competition seen in.
+
+    Without their history, every match against them counts as one against an
+    average club.
+    """
+    cups = store.load("cups")
+    if cups.empty or "fixture_id" not in cups.columns:
+        return {}
+    cups = cups[(cups["source"] == "espn") & (cups["season_start_year"] == current_season())]
+    index, rated = ClubIndex.load(), set(roster["clubelo_name"])
+    return {
+        club: str(row.competition_id)
+        for row in cups.itertuples()
+        for club in (index.canonical(row.home_team), index.canonical(row.away_team))
+        if club in rated
+    }
+
+
 def fetch_one(target: str, session: PoliteSession, retries: int) -> pd.DataFrame | None:
     for attempt in range(retries):
         try:
@@ -143,6 +164,9 @@ def main() -> int:
     have = set(existing["clubelo_name"])
 
     needed = clubs_needed(competition_ids)
+    if args.competitions is None:
+        roster = pd.read_parquet(paths.processed_dir() / "clubelo_roster_full.parquet")
+        needed = cup_clubs_needed(roster) | needed
     todo = sorted(t for t in needed if t not in have)
     if args.limit:
         todo = todo[: args.limit]

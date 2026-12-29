@@ -72,7 +72,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
   *Done when* tests show the two are never added together, picks outside the top 3 are recorded, and old rows are marked `legacy`.
 - [x] **17. Show the labels** (gabox-api and website).
   *Done when* an Experimental pick appears with its label and no stake, and a day without picks says "no bet today".
-- [ ] **18. Champions and Europa League fixtures and results** from ESPN.
+- [ ] **18. Champions League, Europa League and German cup fixtures and results** from ESPN.
   The Champions League returns on 19 January and the Europa League on 21 January, so this has a real deadline.
   *Done when* those matches appear on the site, unknown clubs are listed instead of guessed, and a broken ESPN reply publishes nothing wrong.
 - [ ] **19. European model.**

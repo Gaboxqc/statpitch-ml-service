@@ -93,7 +93,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 - [x] **24. Pick the AI model.** Gemma 4 E4B, chosen by Gabox over a template. Two other models contradicted the facts and were out before the reading ([decision 008](../../decisions/008-explanations-in-actions.md)).
   *Done when* you have read 20 samples from each, seen the running times, and chosen one, or decided the template is good enough.
-- [ ] **25. Invented-facts checker and template.**
+- [x] **25. Invented-facts checker and template.** It allows only known words, so it also catches a reason given to the wrong club. Of 100 new texts by Gemma, 99 pass and none of them is wrong ([decision 008](../../decisions/008-explanations-in-actions.md)).
   *Done when* at least 50 invented numbers and club names are all caught, and real texts pass.
 - [ ] **26. Publish the explanations** (all three repos).
   *Done when* a match page shows the text, and shows the template when the AI model is switched off.

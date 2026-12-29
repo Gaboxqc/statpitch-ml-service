@@ -48,11 +48,11 @@ OTHER = "other"
 #: What each signal is, in words a reader knows. A signal without words is never named.
 WORDS: Mapping[str, str] = {
     HOME_ADVANTAGE: "playing at home",
-    "goals": "goals scored and conceded in past matches",
+    "goals": "the record of goals scored and conceded in past matches",
     "odds": "bookmakers' closing odds in past matches",
     "shots": "shots on target in past matches",
     "xg": "expected goals (xG) in past matches",
-    "elo": "Club Elo rating",
+    "elo": "the Club Elo rating",
     "rest": "rest between matches",
 }
 

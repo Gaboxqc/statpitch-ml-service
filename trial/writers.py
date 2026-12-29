@@ -16,14 +16,13 @@ RULES = """You explain football predictions to readers of a website, in plain En
 Write 2 or 3 sentences, at most 70 words, as one paragraph.
 1. Say who the favourite is, or that there is no clear favourite, with the chances of \
 both clubs and of a draw.
-2. Give every reason in the order listed, and say which club each one favours. If a \
-reason favours the other club, say so.
+2. Give every point in favour of each club, in the order listed. Keep the two clubs \
+apart: a point for one club is never a point for the other.
 
 Use only the facts you are given:
 - Copy numbers and club names exactly. Add no other number, club, player or place.
 - The odds and the goals record are about past matches, not about this one. Say that.
-- Give no reason that isn't in the list. The background numbers are not a reason, and \
-you may leave them out.
+- Give no point that isn't in the lists.
 - Say nothing about injuries, form, tactics, history or style. You don't know them.
 - Never say that a club will win, and never give betting advice.
 
@@ -41,8 +40,8 @@ EXAMPLE = {
 }
 EXAMPLE_TEXT = (
     "Bluehaven are the favourites with a 47% chance to win, against 27% for Redford and 26% "
-    "for a draw. The main reason is that bookmakers' closing odds in past matches rated "
-    "Bluehaven higher. Redford have the advantage of playing at home."
+    "for a draw. What speaks for Bluehaven is that bookmakers' closing odds in past matches "
+    "rated them higher. Redford have the advantage of playing at home."
 )
 
 
@@ -59,19 +58,10 @@ def sheet(f: dict) -> str:
         f"Chances: {f['home']} win {f['home_win']}%, draw {f['draw']}%, "
         f"{f['away']} win {f['away_win']}%",
         f"Goals the model expects: {f['home']} {f['home_goals']}, {f['away']} {f['away_goals']}",
-        "Reasons, strongest first:",
     ]
-    lines += [
-        f"{n}. {WORDS[r['signal']]}: favours {club[r['favours']]}"
-        for n, r in enumerate(f["reasons"], 1)
-    ]
-    forms = [
-        f"{club[side]} scored {f[side + '_form']['scored']} and conceded "
-        f"{f[side + '_form']['conceded']}"
-        for side in ("home", "away") if f[side + "_form"]
-    ]
-    if forms:
-        lines.append("Background, goals per match in the last 10 matches: " + "; ".join(forms))
+    for side in dict.fromkeys(r["favours"] for r in f["reasons"]):
+        points = [WORDS[r["signal"]] for r in f["reasons"] if r["favours"] == side]
+        lines.append(f"In favour of {club[side]}, strongest first: " + "; ".join(points))
     return "\n".join(lines)
 
 

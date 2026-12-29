@@ -90,9 +90,12 @@ jobs:
       # are not left blank: build_card prices them at 1/p_model.
       #
       # Then 1X2 everywhere inside it: 156 to 226 credits a month on real kickoff
-      # times. The rest of the 500 pays for closing-odds.yml. Without a key this exits 1 and the step is skipped rather
-      # than failing the run.
+      # times. The rest of the 500 pays for closing-odds.yml.
+      #
+      # A failure must not cost the free prices above, so the commit still runs and
+      # the last step turns the job red.
       - name: Capture prices from The Odds API
+        id: paid
         continue-on-error: true
         env:
           STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
@@ -138,4 +141,12 @@ jobs:
             sleep $((attempt * 5))
           done
           echo "could not push after 3 attempts" >&2
+          exit 1
+
+      # Flag card then doesn't start. Nothing is lost: this fails only when no
+      # price was bought, and without Pinnacle there is no pick to record.
+      - name: Report a failed purchase
+        if: steps.paid.outcome == 'failure'
+        run: |
+          echo "::error::no price was bought from The Odds API; see that step's log"
           exit 1

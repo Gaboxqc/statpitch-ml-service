@@ -212,11 +212,60 @@ def test_the_daily_sweep_buys_only_1x2_even_on_a_match_day(tmp_path, monkeypatch
         odds_api, "fetch_events", lambda c, **kw: [_event("A", "B", soon)]
     )
     monkeypatch.setattr(
-        odds_api, "fetch_odds", lambda c, *, markets, budget: asked.append(markets)
+        # An empty list is a board without prices. None would be a failed request.
+        odds_api, "fetch_odds", lambda c, *, markets, budget: asked.append(markets) or []
     )
 
     assert script.main() == 0
     assert asked == [("h2h",)]
+
+
+@pytest.fixture
+def sweep(tmp_path, monkeypatch):
+    """Run the daily sweep over two leagues with made-up answers. None is a failure."""
+    monkeypatch.setenv(odds_api.ENV_KEY, "test-key")
+    monkeypatch.setenv("STATPITCH_DATA", str(tmp_path))
+    (tmp_path / "processed").mkdir()
+    pd.DataFrame({
+        "fixture_id": ["F1"], "competition_id": ["ESP.LALIGA"], "home_team": ["A"],
+        "away_team": ["B"], "date": [pd.Timestamp(datetime.now(UTC).date())],
+    }).to_parquet(paths.fixtures_file())
+    monkeypatch.setattr(
+        sys, "argv", ["collect_odds_api.py", "--competitions", "ENG.PL", "ESP.LALIGA"]
+    )
+
+    def go(events, odds, left=400):
+        def answer(competition_id, *, budget, **_):
+            budget.remaining = left
+            return odds[competition_id]
+
+        monkeypatch.setattr(odds_api, "fetch_events", lambda c, **kw: events[c])
+        monkeypatch.setattr(odds_api, "fetch_odds", answer)
+        return _daily_script().main()
+    return go
+
+
+def _both(value):
+    return {"ENG.PL": value, "ESP.LALIGA": value}
+
+
+def test_a_refused_key_no_longer_passes_for_a_day_without_matches(sweep):
+    assert sweep(_both(None), _both(None)) == 1
+    assert sweep(_both([]), _both(None)) == 0
+
+
+def test_the_sweep_fails_when_it_bought_nothing_it_needed(sweep):
+    soon = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
+    events = _both([_event("A", "B", soon)])
+    assert sweep(events, _both(None)) == 1
+    # Bought for one league: its picks are still recorded today.
+    assert sweep(events, {"ENG.PL": None, "ESP.LALIGA": [_event("A", "B", soon)]}) == 0
+
+
+def test_stopping_at_the_reserve_is_not_a_failure(sweep):
+    soon = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
+    events = _both([_event("A", "B", soon)])
+    assert sweep(events, _both(None), left=odds_api.DEFAULT_RESERVE) == 0
 
 
 # --- the budget must not undercount -------------------------------------------

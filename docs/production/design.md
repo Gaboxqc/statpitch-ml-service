@@ -153,7 +153,7 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 **Explanations:** give the model only that match's facts → it writes 2 to 3 sentences → the checker extracts every number and club name and compares them with the facts → any mismatch, or words such as "guaranteed", means the template is used.
 **Limit of the checker:** it catches false numbers and names. A wrong claim without either, such as "in great form", can slip through, so the prompt bans claims that aren't in the facts and I review a sample by hand.
 
-**Health check (daily):** runs the R5 checks and opens or updates one GitHub issue per problem. The accuracy alert compares the last 400 scored matches with the validated gap and fires beyond 3 standard errors, to avoid false alarms.
+**Health check (daily, and after every failed job):** runs the R5 checks and opens, updates or closes one GitHub issue per problem ([decision 010](../../decisions/010-alerts.md)). The accuracy alert compares the last 400 scored matches with the validated gap and fires beyond 3 standard errors, to avoid false alarms.
 
 ## 7. Error cases
 
@@ -161,7 +161,7 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 |---|---|---|
 | Neon or MLflow down | Nothing changes | Training stops; alert |
 | Odds key missing or credits used up | "No bet today" with the reason | Alert |
-| ESPN changes or fails | Last known fixtures; results arrive late | Alert after 3 days without results |
+| ESPN changes or fails | Last known fixtures; results arrive late | Alert at the next check |
 | Club name not recognised | The match is left out | Listed in the alert; never guessed |
 | Explanation model fails | Template text | Counted in the daily report |
 | Render asleep | The site shows its stored copy | Normal |

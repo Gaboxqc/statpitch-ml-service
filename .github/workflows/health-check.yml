@@ -1,0 +1,83 @@
+name: Health check
+
+# Opens a GitHub issue for each thing that is broken (decision 010).
+#
+# Twice over: within minutes of a failed job, and once a day for what no failed job
+# shows, such as old results or a job that never started.
+#
+# `workflows` lists every other workflow by its `name:`. test_deployment.py checks
+# that none is missing.
+on:
+  workflow_run:
+    workflows:
+      - Capture odds
+      - CI
+      - Closing odds
+      - Fetch Club Elo
+      - Flag card
+      - Promote a model
+      - Refresh fixtures
+      - Refresh results
+      - Retrain
+      - Settle ledger
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "20 14 * * *"
+  workflow_dispatch:
+    inputs:
+      pretend:
+        description: "Plant three problems, to see their alerts. A normal run closes them."
+        type: boolean
+        default: false
+
+# It reads code and runs, and writes issues. It can't push.
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+# One at a time, or two runs could each open an issue for the same problem. A
+# waiting run that is dropped for a newer one loses nothing: each looks at
+# everything.
+concurrency:
+  group: health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # `main` as it is now, with the newest results, never the commit of the run
+      # that started this one.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+
+      - name: Look for problems and report them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
+          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+          PRETEND: ${{ inputs.pretend }}
+        run: |
+          if [ "$PRETEND" = "true" ]; then
+            python scripts/check_health.py --pretend
+          else
+            python scripts/check_health.py
+          fi

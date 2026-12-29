@@ -5,7 +5,7 @@
 "experimental" is claiming and what it is not).
 **Model:** rebuilt on 2026-12-24. **§14 describes the current model** and the
 faults that made earlier live predictions much worse than the figures in §1–§6.
-**Scope:** 15 European club competitions — 8 leagues, 5 domestic cups, 2 continental.
+**Scope:** 16 European club competitions — 8 leagues, 5 domestic cups, 3 continental.
 The Primeira Liga, Eredivisie and Süper Lig were added on 2026-09-04. Their
 market side is measured (§5, §6); the **model** has not been retrained, so every
 model figure in this card comes from the original five leagues. Of the three,
@@ -447,13 +447,13 @@ early bettor could capture. Valid signal, accurate name.
 
 ## 6. Limitations
 
-**Odds coverage is 8 of 15 competitions.** Free odds exist for the eight
-leagues. They do not exist for the domestic cups or for UCL/UEL. Those
+**Odds coverage is 8 of 16 competitions.** Free odds exist for the eight
+leagues. They do not exist for the domestic cups or the European ones. Those
 competitions get predictions, brackets and simulations; they never get a bet
 recommendation, and the API says so per request with a stated reason rather than
 omitting the field.
 
-*Changed 2026-12-29.* UCL, UEL and the DFB-Pokal can get **Experimental** picks. The
+*Changed 2026-12-29.* The European cups and the DFB-Pokal can get **Experimental** picks. The
 rule is the one of §5, but nothing has measured it on a cup, so these picks never
 have a stake and stay out of the Proven results. They close at the average
 bookmaker price that `closing-odds.yml` saves within 3 hours of kickoff. A match
@@ -494,7 +494,7 @@ opposite direction.
 *Refined 2026-08-24.* `odds_coverage` is now the conjunction of two flags that
 were always distinct: `live_odds_coverage` (a price can be obtained) and
 `benchmark_coverage` (history exists to validate against). They moved together until
-2026-12-29, when UCL, UEL and the DFB-Pokal got live prices without a history. A
+2026-12-29, when the European cups and the DFB-Pokal got live prices without a history. A
 staked bet needs both, and a gate reading one flag could not tell that apart from
 full coverage.
 
@@ -504,8 +504,8 @@ carried five leagues and nothing else while the FR-9 entrant prior, the FR-8
 extra-time model and the FR-20 bracket simulator sat complete and idle. Two
 sources now cover two of the seven competitions — OpenLigaDB keylessly for the
 DFB-Pokal, and The Odds API behind a key for the rest, whose `/events` endpoint
-costs no credits. *(Since 2026-12-29 ESPN supplies the Champions League, the Europa
-League and the DFB-Pokal, results included; The Odds API supplies the other four.)* Restoring them exposed two prediction defects that had never
+costs no credits. *(Since 2026-12-29 ESPN supplies the three European cups
+and the DFB-Pokal, results included; The Odds API supplies the other four.)* Restoring them exposed two prediction defects that had never
 been reachable: see §8.
 
 **~~No live odds.~~ Live odds exist; the rule that used them does not.**
@@ -553,7 +553,7 @@ otherwise; verified against the API, it does not. Clubs below tier 2 return an
 *empty CSV rather than a 404*, which is why the gap is easy to miss. Deep cup
 entrants are handled by a fitted entry-round prior instead (§7).
 
-**Cup history is thin.** UCL 15 seasons, DFB-Pokal 8, FA Cup 7, UEL 6, Copa del
+**Cup history is thin.** UCL 15 seasons, DFB-Pokal 8, FA Cup 7, UEL 6, UECL 4, Copa del
 Rey 5, Coppa Italia 5, Coupe de France 1. One season cannot train a
 competition-specific model, which makes joint training with a competition
 embedding load-bearing rather than elegant.
@@ -978,6 +978,27 @@ committed before the later seasons were scored, once:
   this would be choosing by luck.
 
 2025/26 was neither scored nor learned from.
+
+**The Conference League** *(added 2026-12-29)* shares this model, which now learns
+from all three cups: 2,729 matches. The rule was the same and was fixed beforehand:
+one check on 2022/23-2024/25, and the formula if the model did worse there.
+
+| log-loss, 341 Conference League matches | |
+|---|---|
+| always the average result | 1.0476 |
+| Elo formula | 1.0341 |
+| **European model** | **1.0330** |
+
+- **It passed by 0.0010, with a standard error of 0.0081.** That is a tie.
+- **Neither is reliably better than always giving the average result:** the model's
+  gain over that is 0.0146, with a standard error of 0.0201. In the Champions League
+  the same gain is 0.137. Take these predictions as the weakest we publish.
+- The 87 matches of 2021/22, looked at before the rule was fixed, were far kinder:
+  0.9392 against 0.9901. A small good sample is what that was.
+- Over half the matches in every season had a club without a Club Elo rating, and
+  the price rating is missing for nine in ten.
+- The script first scored 188 of the 341 matches, because its season list was one
+  short. The rule and the model were already committed and didn't change.
 
 Each retrain fits it again and repeats the comparison on the latest three seasons
 before the holdout. If the formula is better, the artifact carries the formula

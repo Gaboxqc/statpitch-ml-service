@@ -56,6 +56,57 @@ def test_a_namesake_does_not_inherit_the_bigger_club(index, small, big):
     assert index.canonical(small) != index.canonical(big)
 
 
+@pytest.mark.parametrize(
+    ("espn", "league"),
+    [
+        ("AS Monaco", "Monaco"), ("Ajax Amsterdam", "Ajax"), ("Atalanta", "Atalanta"),
+        ("Braga", "Sp Braga"), ("Brighton & Hove Albion", "Brighton"),
+        ("FC Twente", "Twente"), ("Getafe", "Getafe"), ("SC Freiburg", "Freiburg"),
+        ("Trabzonspor", "Trabzonspor"),
+    ],
+)
+def test_a_conference_league_club_is_the_one_in_its_league(index, espn, league):
+    """Nine of the 36 also play in a league we cover. A second identity would split
+    the club's results without any error, as "Braga" did."""
+    in_league = index.canonical(league, "2026-2027")
+    assert index.canonical(espn, "2026-2027") == in_league
+    assert in_league in set(index.apply(store.load("matches").tail(9000))["home_team"])
+
+
+@pytest.mark.parametrize(
+    ("espn", "earlier"),
+    [
+        ("Borac Banja Luka", "Borac Banja Luka"), ("CSKA Sofia", "CSKA Sofia"),
+        ("Egnatia", "Egnatia Rrogozhine"), ("F.C. København", "FC København"),
+        ("FC Lugano", "FC Lugano"), ("FC Midtjylland", "FC Midtjylland"),
+        ("FC Nordsjælland", "FC Nordsjælland"), ("Hajduk Split", "Hajduk Split"),
+        ("Heart of Midlothian", "Heart of Midlothian"),
+        ("Iberia 1999", "FC Iberia 1999"), ("Inter D'Escaldes", "Inter Club d'Escaldes"),
+        ("Jablonec", "FK Jablonec"), ("KAA Gent", "KAA Gent"),
+        ("Kairat Almaty", "FK Kairat"), ("Lincoln Red Imps", "Lincoln Red Imps"),
+        ("Pafos", "Paphos FC"), ("Panathinaikos", "Panathinaikos"),
+        ("Red Star Belgrade", "FK Crvena Zvezda"), ("Riga FC", "Riga FC"),
+        ("SK Brann", "SK Brann"), ("Universitatea Craiova", "CS Universitatea Craiova"),
+    ],
+)
+def test_a_conference_league_club_keeps_its_earlier_cup_results(index, espn, earlier):
+    cups = store.load("cups")
+    assert earlier in set(cups["home_team"]) | set(cups["away_team"])
+    assert index.canonical(espn) == index.canonical(earlier)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Kauno Zalgiris", "FK Žalgiris"), ("Riga FC", "FK RFS"),
+        ("CSKA Sofia", "CSKA 1948 Sofia"), ("Universitatea Craiova", "Craiova 1948"),
+        ("Inter D'Escaldes", "Atlétic Escaldes"), ("Inter D'Escaldes", "Internazionale"),
+    ],
+)
+def test_neighbours_with_similar_names_stay_apart(index, one, other):
+    assert index.canonical(one) != index.canonical(other)
+
+
 def test_no_quarantined_name_survives_in_the_index(index):
     assert not NOT_THE_SAME_CLUB & set(index.formal)
 

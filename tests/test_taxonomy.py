@@ -18,7 +18,7 @@ PHASE_1_COMPETITIONS = {
     "ENG.PL", "ESP.LALIGA", "GER.BUNDESLIGA", "ITA.SERIEA", "FRA.LIGUE1",
     "POR.PRIMEIRA", "NED.EREDIVISIE", "TUR.SUPERLIG",
     "ENG.FA_CUP", "ESP.COPA_DEL_REY", "GER.DFB_POKAL", "ITA.COPPA_ITALIA",
-    "FRA.COUPE_DE_FRANCE", "UEFA.UCL", "UEFA.UEL",
+    "FRA.COUPE_DE_FRANCE", "UEFA.UCL", "UEFA.UEL", "UEFA.UECL",
 }
 
 #: Club Elo's ISO-3 country codes, which is what a `competition_id` prefix has
@@ -112,6 +112,14 @@ def test_ucl_league_phase_replaced_the_group_stage_in_2024(reg):
     ucl = reg["UEFA.UCL"]
     assert ucl.resolve_format(stage="league_phase", season="2024-2025") == "swiss_league_phase"
     assert ucl.resolve_format(stage="group_stage", season="2021-2022") == "round_robin"
+
+
+def test_the_conference_league_changed_format_with_the_others(reg):
+    uecl = reg["UEFA.UECL"]
+    assert uecl.resolve_format(stage="group_stage", season="2023-2024") == "round_robin"
+    assert uecl.resolve_format(stage="league_phase", season="2026-2027") == "swiss_league_phase"
+    assert uecl.resolve_format(stage="knockout_playoff", season="2026-2027") == "two_leg_knockout"
+    assert uecl.is_neutral_venue("final")
 
 
 def test_ucl_final_is_a_single_leg_at_a_neutral_venue(reg):

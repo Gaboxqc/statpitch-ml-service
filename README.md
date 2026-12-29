@@ -85,7 +85,7 @@ src/statpitch/
   ops/
     jobs.py            Results, fixtures, flagging, settlement; idempotent
 data/
-  competitions.json    15 competitions, incl. the odds_coverage gate
+  competitions.json    16 competitions, incl. the odds_coverage gate
   decision_config.json Experimental: the Pinnacle rule, and what it does not claim
   processed/           matches_clean, closing_odds, elo_ratings_all, …
   processed/season/    The current season, rewritten daily by refresh-results.yml
@@ -192,7 +192,7 @@ only ones where a pick can have a stake; see `odds_coverage` in
 
 | Layer | Item | Status |
 |---|---|---|
-| 0 | Taxonomy for 15 competitions, format resolved by stage and season | done |
+| 0 | Taxonomy for 16 competitions, format resolved by stage and season | done |
 | 0 | `decision_config.json`, versioned, refuses to stake while placeholder | done |
 | 0 | API-Football quota guard, before any real API call exists | done |
 | 1 | football-data.co.uk, Club Elo, openfootball cups, Understat xG | done |

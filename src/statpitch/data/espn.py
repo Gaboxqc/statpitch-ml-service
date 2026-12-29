@@ -33,6 +33,7 @@ BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 LEAGUES: dict[str, str] = {
     "UEFA.UCL": "uefa.champions",
     "UEFA.UEL": "uefa.europa",
+    "UEFA.UECL": "uefa.europa.conf",
     "GER.DFB_POKAL": "ger.dfb_pokal",
 }
 

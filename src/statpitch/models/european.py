@@ -1,4 +1,4 @@
-"""Goal rates for Champions League and Europa League matches.
+"""Goal rates for Champions League, Europa League and Conference League matches.
 
 The league model compares clubs through results, and clubs from different countries
 rarely meet, so it is at its weakest here. Over 2015/16-2021/22 (1,046 matches, each
@@ -222,7 +222,10 @@ def walk_forward(
             FORMULA: EuropeanModel.formula(unrated_elo),
         }
         won = np.column_stack([scored["result"] == r for r in ("H", "D", "A")])
-        table = {"match_id": scored["match_id"], "season": season}
+        table = {
+            "match_id": scored["match_id"], "season": season,
+            "competition_id": scored["competition_id"],
+        }
         for name, model in candidates.items():
             probabilities = model.predict_one_x_two(scored)
             table[name] = -np.log(np.clip(probabilities[won], 1e-15, 1.0))

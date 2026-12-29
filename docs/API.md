@@ -57,13 +57,14 @@ a schedule rather than on a user's request. See
 | `FRA.COUPE_DE_FRANCE` | Coupe de France | ❌ |
 | `UEFA.UCL` | Champions League | ❌ |
 | `UEFA.UEL` | Europa League | ❌ |
+| `UEFA.UECL` | Conference League | ❌ |
 
 `odds_coverage: false` means no free source of past closing odds exists for that
 competition, so it gets predictions but never a bet comparison. Always present on
 the response — never inferred by your client from a competition list.
 
-Since 2026-12-29 the Champions League, the Europa League and the DFB-Pokal can still
-get **Experimental** picks, always with a stake of `0`. We save their closing prices
+Since 2026-12-29 the three European cups and the DFB-Pokal can still get
+**Experimental** picks, always with a stake of `0`. We save their closing prices
 ourselves, shortly before kickoff.
 
 ---
@@ -155,7 +156,7 @@ you how much to trust the prediction.
 | value | meaning |
 |---|---|
 | `fitted_goal_model` | the trained model, using precomputed rolling-form features |
-| `rating_model` | the part of the trained model that needs only ratings, for a league, Champions League or Europa League pairing nobody precomputed |
+| `rating_model` | the part of the trained model that needs only ratings, for a league or European cup pairing nobody precomputed |
 | `elo-poisson` | fallback: goal rates derived from Elo ratings alone |
 
 `prediction_model_version` beside it names the version of whichever one answered.
@@ -261,7 +262,7 @@ list.** The other 88% sit on a matchday placeholder.
 |---|---|
 | `kickoff` | `"20:00"`, or `null` when none was published |
 | `date_confirmed` | `true` only when `kickoff` is present |
-| `kickoff_utc` | The exact start, `"2027-01-19T17:45:00+00:00"`. Champions League, Europa League and DFB-Pokal only; `null` elsewhere, or while the time is unknown |
+| `kickoff_utc` | The exact start, `"2027-01-19T17:45:00+00:00"`. European cups and DFB-Pokal only; `null` elsewhere, or while the time is unknown |
 
 Practical consequences:
 
@@ -475,7 +476,7 @@ multiplied by **1.333** — a 33% increase. It does **not** mean "+0.287 goals".
 - The baseline is the competition's own goal environment, so this reads as "this
   fixture is 1.33× its league's normal rate".
 - Only present when `prediction_source` is `fitted_goal_model`.
-- Champions League and Europa League matches have a model of their own with at most
+- Matches of the three European cups have a model of their own with at most
   three contributions: `elo_diff` (at the start of the season), `rate_goals_sup` and
   `rate_price_sup`. One that wasn't measured is left out.
 

@@ -7,7 +7,9 @@ on the Club Elo difference, and the rating regression in
 `models/snapshot.RatingSnapshot`. This scores both on the same matches, by kind of
 competition. `Predictor.predict` uses the regression for leagues only, and this is
 the measurement behind that (MODEL_CARD §14). UEFA matches have a third answer, the
-one that is served: `models.european`, reported as `european_model`.
+one that is served: `models.european`, reported as `european_model`. `uefa_cups`
+compares it with the formula in each cup, over all matches and not only those with
+two rated clubs.
 
 The regression is fitted on seasons before the ones scored. Rest and congestion are
 zeroed because a hypothetical match has neither. Only matches with a Club Elo
@@ -87,11 +89,21 @@ def main() -> int:
     served = uefa.set_index("match_id")[european.FITTED]
     losses["european_model"] = served.reindex(scored["match_id"]).to_numpy()
     difference = losses["elo_formula"] - losses["rating_model"]
-    out = {}
+    out: dict[str, dict] = {}
     for name, rows in losses.groupby(kind):
         gain = difference[rows.index]
         out[name] = {
             **rows.mean().dropna().round(4).to_dict(),
+            "gain": round(float(gain.mean()), 4),
+            "standard_error": round(float(gain.std() / len(gain) ** 0.5), 4),
+            "n": len(rows),
+        }
+    out["uefa_cups"] = {}
+    for cup, rows in uefa.groupby("competition_id"):
+        gain = rows[european.FORMULA] - rows[european.FITTED]
+        out["uefa_cups"][cup] = {
+            "european_model": round(float(rows[european.FITTED].mean()), 4),
+            "elo_formula": round(float(rows[european.FORMULA].mean()), 4),
             "gain": round(float(gain.mean()), 4),
             "standard_error": round(float(gain.std() / len(gain) ** 0.5), 4),
             "n": len(rows),

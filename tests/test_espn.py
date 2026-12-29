@@ -95,6 +95,16 @@ def test_a_match_sent_twice_is_listed_once(clubs, event):
     assert len(reading.scheduled) == 1
 
 
+def test_a_conference_league_match(clubs, event):
+    """In an id the clubs keep ESPN's names, whatever we call them elsewhere."""
+    reading = read(clubs, event("conference_league"), competition_id="UEFA.UECL")
+    assert reading.left_out == []
+    row = reading.played.iloc[0]
+    assert goals(row) == (3, 0)
+    assert row["fixture_id"] == "UEFA.UECL|2026-2027|league_phase|F.C. København|Braga"
+    assert row["format"] == "swiss_league_phase"
+
+
 # --- the score after 90 minutes -----------------------------------------------
 
 def test_a_match_that_ended_after_90_minutes(clubs, event):

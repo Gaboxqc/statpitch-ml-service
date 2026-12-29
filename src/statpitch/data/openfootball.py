@@ -23,6 +23,7 @@ Coverage is recent and uneven:
     GER.DFB_POKAL                8  2018-19 .. 2025-26
     ENG.FA_CUP                   7  2018-19 .. 2024-25
     UEFA.UEL                     6  2020-21 .. 2025-26
+    UEFA.UECL                    4  2021-22 .. 2024-25
     ESP.COPA_DEL_REY             5  2020-21 .. 2024-25
     ITA.COPPA_ITALIA             5  2020-21 .. 2024-25
     FRA.COUPE_DE_FRANCE          1  2024-25 only
@@ -81,12 +82,14 @@ SOURCES: dict[str, tuple[str, str]] = {
     "FRA.COUPE_DE_FRANCE": ("europe", "france/{season}_frcup.txt"),
     "UEFA.UCL": ("champions-league", "{season}/cl.txt"),
     "UEFA.UEL": ("champions-league", "{season}/el.txt"),
+    "UEFA.UECL": ("champions-league", "{season}/conf.txt"),
 }
 
 #: Qualifying-round files, present only for recent seasons.
 QUALIFIER_SOURCES: dict[str, tuple[str, str]] = {
     "UEFA.UCL": ("champions-league", "{season}/clq.txt"),
     "UEFA.UEL": ("champions-league", "{season}/elq.txt"),
+    "UEFA.UECL": ("champions-league", "{season}/confq.txt"),
 }
 
 #: League schedule files. Deliberately **not** merged into `SOURCES`, because

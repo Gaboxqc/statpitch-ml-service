@@ -15,7 +15,7 @@ how old the answer is instead of inferring freshness from the fact that a
 response arrived. Roadmap §11 puts the rebuild on the weekly schedule alongside
 the retrain; until then this is run by hand.
 
-The Champions League, the Europa League and the DFB-Pokal come from ESPN, and
+The three European cups and the DFB-Pokal come from ESPN, and
 only from ESPN (decision 006). When it can't be read, the matches we already had
 stay on the list. An empty cup is normal, not a failure: its next round may not be
 drawn yet.

@@ -63,6 +63,7 @@ def played() -> pd.DataFrame:
     return pd.DataFrame({
         "match_id": [f"m{i}" for i in range(n)],
         "season": np.repeat(SEASONS, 300),
+        "competition_id": np.tile(["UEFA.UCL", "UEFA.UECL"], n // 2),
         "stage": "league_phase",
         "home_start_elo": 1600 + elo, "away_start_elo": 1600.0,
         "rate_goals_sup": goals, "rate_price_sup": np.nan,

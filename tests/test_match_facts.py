@@ -1,8 +1,7 @@
 """The facts a written explanation may use (R6).
 
 A wrong reason is worse here than in a chart: it becomes a sentence about two clubs.
-So these check the direction of a reason, that the reasons add up, and that a missing
-value stays missing.
+So these check the direction of a reason and that the reasons add up.
 """
 
 from __future__ import annotations
@@ -51,13 +50,6 @@ def _prediction(**changes) -> dict:
         "home_team": "Arsenal FC", "away_team": "Leeds United FC",
         "prob_home": 0.62, "prob_draw": 0.21, "prob_away": 0.17,
         "lambda_home": 2.04, "lambda_away": 0.96,
-    } | changes
-
-
-def _row(**changes) -> dict:
-    return {
-        "home_matches_played": 60, "home_goals_for_10": 2.1, "home_goals_against_10": 0.8,
-        "away_matches_played": 60, "away_goals_for_10": 1.0, "away_goals_against_10": 1.74,
     } | changes
 
 
@@ -117,6 +109,12 @@ def test_reasons_are_the_strongest_few_and_never_unnamed():
     assert [r.signal for r in mf.reasons(parts)] == ["odds", "goals", "elo"]
 
 
+def test_home_advantage_never_favours_the_visitors():
+    assert mf.reasons({mf.HOME_ADVANTAGE: -0.2, "goals": 0.1}) == (
+        mf.Reason("goals", "home", 0.1),
+    )
+
+
 def test_a_domestic_cup_gets_the_average_league(model, played):
     """There the smaller club is often at home, which says nothing about home advantage."""
     cup = played.head(200).assign(competition_id="GER.DFB_POKAL", rate_goals_home=0.4)
@@ -142,7 +140,7 @@ def test_typical_means_the_last_two_seasons(model, played):
 
 def test_a_neutral_ground_gives_nobody_home_advantage():
     parts = {mf.HOME_ADVANTAGE: 0.2, "goals": 0.1}
-    facts = mf.match_facts(_prediction(), _row(), parts, neutral_venue=True)
+    facts = mf.match_facts(_prediction(), parts, neutral_venue=True)
     assert [r.signal for r in facts.reasons] == ["goals"]
 
 
@@ -242,13 +240,11 @@ def test_the_odds_favour_the_club_the_bookmakers_rate_higher(blend, ahead):
 
 
 def test_the_numbers_are_those_a_text_prints():
-    facts = mf.match_facts(_prediction(), _row(), {"goals": 0.3}, neutral_venue=False)
+    facts = mf.match_facts(_prediction(), {"goals": 0.3}, neutral_venue=False)
     assert (facts.home, facts.away) == ("Arsenal", "Leeds United")
     assert facts.competition == "Premier League"
     assert (facts.home_win, facts.draw, facts.away_win) == (62, 21, 17)
     assert (facts.home_goals, facts.away_goals) == (2.0, 1.0)
-    assert facts.home_form == mf.Form(2.1, 0.8)
-    assert facts.away_form == mf.Form(1.0, 1.7)
     assert facts.reasons == (mf.Reason("goals", "home", 0.3),)
 
 
@@ -258,22 +254,13 @@ def test_the_numbers_are_those_a_text_prints():
 ])
 def test_the_favourite(home, away, favourite):
     prediction = _prediction(prob_home=home, prob_away=away)
-    facts = mf.match_facts(prediction, _row(), {}, neutral_venue=False)
+    facts = mf.match_facts(prediction, {}, neutral_venue=False)
     assert facts.favourite == favourite
-
-
-@pytest.mark.parametrize("missing", [
-    {"away_matches_played": 9}, {"away_goals_for_10": np.nan}, {"away_goals_against_10": None},
-])
-def test_a_missing_value_is_left_out(missing):
-    facts = mf.match_facts(_prediction(), _row(**missing), {}, neutral_venue=False)
-    assert facts.away_form is None
-    assert facts.home_form is not None
 
 
 def test_two_clubs_with_one_short_name_keep_their_full_names():
     facts = mf.match_facts(
-        _prediction(home_team="Barcelona SC", away_team="FC Barcelona"), _row(), {},
+        _prediction(home_team="Barcelona SC", away_team="FC Barcelona"), {},
         neutral_venue=False,
     )
     assert (facts.home, facts.away) == ("Barcelona SC", "FC Barcelona")

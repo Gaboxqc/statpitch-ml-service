@@ -63,9 +63,6 @@ MAX_REASONS = 3
 #: Home and away chances closer than this are "no clear favourite".
 CLOSE = 0.05
 
-#: "In the last 10 matches" is only true of a club with 10 matches on record.
-LAST = 10
-
 #: Seasons that say what is typical of a competition.
 TYPICAL_SEASONS = 2
 
@@ -86,14 +83,6 @@ class Reason:
 
 
 @dataclass(frozen=True, slots=True)
-class Form:
-    """Average goals per match in a club's last `LAST` matches."""
-
-    scored: float
-    conceded: float
-
-
-@dataclass(frozen=True, slots=True)
 class MatchFacts:
     fixture_id: str
     competition: str
@@ -106,8 +95,6 @@ class MatchFacts:
     favourite: Favours
     home_goals: float
     away_goals: float
-    home_form: Form | None
-    away_form: Form | None
     #: Strongest first.
     reasons: tuple[Reason, ...]
 
@@ -264,32 +251,22 @@ def centre(
 
 
 def reasons(differences: Mapping[str, float]) -> tuple[Reason, ...]:
-    """The strongest differences of one match, without the ones too small to matter."""
+    """The strongest differences of one match, without the ones too small to matter.
+
+    Home advantage is what the signals leave over, so it can come out negative. "Playing
+    at home favours the visitors" makes no sense, so then it isn't named.
+    """
     found = [
         Reason(signal, "home" if value > 0 else "away", abs(value))
         for signal, value in differences.items()
         if signal in WORDS and math.isfinite(value) and abs(value) >= MIN_STRENGTH
+        and not (signal == HOME_ADVANTAGE and value < 0)
     ]
     return tuple(sorted(found, key=lambda r: -r.strength)[:MAX_REASONS])
 
 
-def _form(row: Mapping, side: Side) -> Form | None:
-    played, scored, conceded = (
-        math.nan if value is None else float(value)
-        for value in (
-            row.get(f"{side}_matches_played"),
-            row.get(f"{side}_goals_for_{LAST}"),
-            row.get(f"{side}_goals_against_{LAST}"),
-        )
-    )
-    if math.isnan(scored) or math.isnan(conceded) or not played >= LAST:
-        return None
-    return Form(round(scored, 1), round(conceded, 1))
-
-
 def match_facts(
     prediction: Mapping,
-    row: Mapping,
     differences: Mapping[str, float],
     *,
     neutral_venue: bool,
@@ -297,8 +274,8 @@ def match_facts(
     """The facts of one match.
 
     `prediction` is a row of predictions.parquet, which has the names and numbers the
-    website shows. `row` is the match's row of model inputs, and `differences` its row
-    from `centre`. On a neutral ground nobody plays at home, whatever the model assumed.
+    website shows. `differences` is the match's row from `centre`. On a neutral ground
+    nobody plays at home, whatever the model assumed.
     """
     if neutral_venue:
         differences = {k: v for k, v in differences.items() if k != HOME_ADVANTAGE}
@@ -323,7 +300,5 @@ def match_facts(
         favourite=favourite,
         home_goals=round(float(prediction["lambda_home"]), 1),
         away_goals=round(float(prediction["lambda_away"]), 1),
-        home_form=_form(row, "home"),
-        away_form=_form(row, "away"),
         reasons=reasons(differences),
     )

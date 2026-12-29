@@ -125,17 +125,78 @@ def test_the_duplicate_guard_keys_on_fixture_and_selection(ledger_path):
     ledger = clv.BetLedger(ledger_path)
     ledger.append(_entry(selection="1x2_home"))
     ledger.append(_entry(selection="1x2_away"))
-    keys = jobs._flagged_keys(ledger, on=datetime.now(UTC).date())
+    keys = jobs._flagged_keys(ledger)
     assert len(keys) == 2
     assert all(k[0] == "ENG.PL-2026-08-06-ARS-CHE" for k in keys)
 
 
-def test_the_duplicate_guard_is_scoped_to_the_day(ledger_path):
-    """A genuine re-flag on a later date is not a duplicate."""
+def test_the_duplicate_guard_remembers_earlier_days(ledger_path):
+    """A match is looked at on two days, and its pick must count once."""
     ledger = clv.BetLedger(ledger_path)
     ledger.append(_entry(now=datetime(2026, 8, 1, 9, 0, tzinfo=UTC)))
-    assert jobs._flagged_keys(ledger, on=NOON.date()) == set()
-    assert len(jobs._flagged_keys(ledger, on=datetime(2026, 8, 1).date())) == 1
+    assert len(jobs._flagged_keys(ledger)) == 1
+
+
+# --- which picks are recorded -------------------------------------------------
+
+def _card(tmp_path, monkeypatch, *rows):
+    """Write a card with one pick per dict, and point the job at it."""
+    base = {
+        "competition_id": "POR.PRIMEIRA", "selection_key": "1x2_home", "market_family": "1x2",
+        "odds_max": 2.1, "p_used": 0.47, "q_fair": 0.47, "grade": "C", "stake_fraction": 0.0,
+        "evidence": "experimental", "shown": False, "capture_id": "20260806T1130Z-paid",
+        "kickoff_utc": pd.Timestamp("2026-08-06 19:00"),
+    }
+    frame = pd.DataFrame([{**base, "fixture_id": str(i), **row} for i, row in enumerate(rows)])
+    frame.to_parquet(tmp_path / "card.parquet")
+    monkeypatch.setattr(jobs.paths, "card_file", lambda: tmp_path / "card.parquet")
+
+
+def test_every_pick_is_recorded_shown_or_not(ledger_path, tmp_path, monkeypatch):
+    _card(
+        tmp_path, monkeypatch,
+        {"evidence": "proven", "stake_fraction": 0.002, "shown": True},
+        {"evidence": "proven", "grade": "F"}, {"shown": True}, {"evidence": None},
+    )
+    result = jobs.flag_card(now=NOON, ledger_path=ledger_path)
+    entries = clv.BetLedger(ledger_path).entries
+    assert [(e.evidence, e.shown, e.stake_fraction) for e in entries] == [
+        ("proven", True, 0.002), ("proven", False, 0.0), ("experimental", True, 0.0),
+    ]
+    assert result.counts["flagged"] == 3
+    assert result.counts["shown"] == 2
+
+
+def test_today_and_tomorrow_are_recorded_and_nothing_after_kickoff(
+    ledger_path, tmp_path, monkeypatch
+):
+    kickoffs = [
+        "2026-08-06 11:59", "2026-08-06 12:00", "2026-08-06 12:01",
+        "2026-08-07 23:59", "2026-08-08 00:00",
+    ]
+    _card(tmp_path, monkeypatch, *({"kickoff_utc": pd.Timestamp(k)} for k in kickoffs))
+    result = jobs.flag_card(now=NOON, ledger_path=ledger_path)
+    assert [e.fixture_id for e in clv.BetLedger(ledger_path).entries] == ["2", "3"]
+    assert result.counts["skipped_started"] == 2
+
+
+def test_a_second_run_and_the_next_day_add_nothing(ledger_path, tmp_path, monkeypatch):
+    kickoff = {"kickoff_utc": pd.Timestamp("2026-08-07 19:00")}
+    _card(tmp_path, monkeypatch, kickoff)
+    jobs.flag_card(now=NOON, ledger_path=ledger_path)
+    before = ledger_path.read_bytes()
+    jobs.flag_card(now=NOON, ledger_path=ledger_path)
+    _card(tmp_path, monkeypatch, {**kickoff, "odds_max": 2.3, "capture_id": "20260807T1130Z"})
+    result = jobs.flag_card(now=NOON + timedelta(days=1), ledger_path=ledger_path)
+    assert ledger_path.read_bytes() == before
+    assert result.counts["skipped_duplicate"] == 1
+
+
+def test_a_price_from_yesterday_is_not_recorded(ledger_path, tmp_path, monkeypatch):
+    _card(tmp_path, monkeypatch, {"capture_id": "20260805T1130Z"})
+    result = jobs.flag_card(now=NOON, ledger_path=ledger_path)
+    assert not ledger_path.exists()
+    assert "older than" in result.warnings[0]
 
 
 # --- the clock ----------------------------------------------------------------

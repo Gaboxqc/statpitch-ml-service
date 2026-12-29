@@ -606,7 +606,18 @@ The numbers below are made up:
     "minimum_reached": false
   },
   "by_competition": [ { "competition_id": "ENG.PL", "matches": 2, "…": "…" } ],
-  "by_model_version": [ { "model_version": "statpitch-…", "matches": 2, "…": "…" } ]
+  "by_model_version": [ { "model_version": "statpitch-…", "matches": 2, "…": "…" } ],
+  "picks": {
+    "minimum_picks": 1000,
+    "proven": {
+      "picks": 4, "settled": 3,
+      "average_gain": 0.02, "gain_margin": 0.02,
+      "profit_units": 0.0, "average_return": 0.0,
+      "minimum_reached": false
+    },
+    "experimental": { "picks": 0, "settled": 0, "average_gain": null, "…": "…" },
+    "by_competition": [ { "competition_id": "ENG.PL", "evidence": "proven", "picks": 4, "…": "…" } ]
+  }
 }
 ```
 
@@ -619,6 +630,22 @@ The numbers below are made up:
 - With nothing scored, counts are `0` and averages are `null`.
 - The top-level `model_version` is this API's own formula, as on every route. The
   filter you asked for is under `filters`.
+
+`picks` is how the betting picks did, whether or not they were shown:
+
+- **Never add `proven` and `experimental` together.** The route gives no sum.
+  Picks recorded before the labels existed count in neither.
+- `average_gain` is how far the fair price moved towards the pick by the close:
+  fair probability at the close over the one when picked, minus 1. Both come from
+  the average price, with the bookmaker's cut removed.
+- `gain_margin` is two standard errors, with two picks on one match counted as
+  linked.
+- `profit_units` and `average_return` put one unit on every pick. They swing far
+  more than the gain: over 12,426 past picks the return was +0.6%, give or take
+  2.6%. Don't present them as proof.
+- `minimum_reached` is `true` from 1,000 settled picks.
+- With a `model_version` filter, `picks` is `null`: they come from prices, not
+  from the model.
 
 An unknown competition, or a version that never saved a prediction, is a `404`.
 A parameter this route doesn't know is a `422`.
@@ -645,8 +672,10 @@ Measured returns by market, and the headline finding:
 
 ### `GET /clv/report`
 
-Closing-line value from the bet ledger — the project's headline metric, because it
-resolves an edge on roughly an eighth of the sample ROI needs.
+Closing-line value of the **Proven** picks — the project's headline metric, because
+it resolves an edge on roughly an eighth of the sample ROI needs. `mean_clv` is the
+`average_gain` of `/performance`. Until 2026-12-29 it covered every row and compared
+best prices, which flattered it.
 
 `verdict` is the field to display: positive ROI with negative CLV is reported as
 the **absence** of demonstrated edge, not as success.
@@ -655,8 +684,9 @@ the **absence** of demonstrated edge, not as success.
 
 **Query**: `limit` (1–1000, default 100), `offset` (default 0).
 
-Paginated, append-only, including suppressed bets and why they were suppressed.
-Currently empty.
+Paginated: every recorded pick. `evidence` is `proven`, `experimental` or, for rows
+from before the labels, `legacy`. `shown` says whether it was among the day's picks,
+and is `null` on legacy rows.
 
 ---
 
@@ -692,7 +722,7 @@ do not overwrite the old ones, or your track record becomes uninterpretable.
 | `400` | invalid request — e.g. a tie for a competition that has no two-legged ties | `{"detail": "…"}` |
 | `404` | unknown `competition_id`, or a `model_version` that saved no prediction | `{"detail": "unknown competition 'XX'. See /competitions for the 12 in scope."}` |
 | `422` | parameter failed validation — e.g. `runs` out of range | FastAPI validation detail |
-| `503` | `/performance` only: its saved scores can't be read | `{"detail": "…"}` |
+| `503` | `/performance` only: its saved scores or picks can't be read | `{"detail": "…"}` |
 
 **A refusal is a 200, not an error.** "No bet recommended" is a successful,
 well-formed answer to the question asked. Only malformed requests get 4xx.
@@ -720,8 +750,13 @@ Accurate, and indistinguishable from a broken service.
 GET /card/upcoming?days=14
 ```
 
-Returns `bets` (recommended, currently always empty) *and* `assessments` (the
-priced, graded slate). `stake_fraction` says which is which.
+Returns `bets` *and* `assessments` (the priced, graded slate). `bets` holds the
+staked picks, then the day's Experimental ones, as `/bets/today` does.
+
+On every row, `evidence` is `proven`, `experimental` or `null` (not a pick), and
+`shown` says whether it is among the day's picks, at most three. An Experimental
+pick always has `stake_fraction: 0`. `experimental_count` is how many are in `bets`;
+`count`, `total_exposure` and `reason` describe the staked ones only.
 
 ## `/card/assessments`
 

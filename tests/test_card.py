@@ -666,3 +666,103 @@ def test_an_inactive_rule_says_so_rather_than_blaming_the_competition():
     rule = SelectionRule(status="candidate", reference=None, competitions=("ENG.PL",))
     assert cb._why_the_rule_declined(rule, 0.1, "1x2", "NED.EREDIVISIE") == \
         cb.RULE_DECLINED_INACTIVE
+
+
+# --- one margin per market and line -------------------------------------------
+
+def test_a_bet_uses_the_margin_of_its_own_market(fixtures, predictions, odds, config):
+    """Hull v Leeds, 2026-12-28. The last over and the last under were joined
+    whatever their line, and the result averaged into the 1X2 margin: 17.1%
+    instead of 5.3%, over the 8% limit."""
+    hull = [
+        _odds_row("home", "1x2_home", 4.4412, 5.0),
+        _odds_row("draw", "1x2_draw", 3.5376, 3.7),
+        _odds_row("away", "1x2_away", 1.836, 1.92),
+        _odds_row("ah_away", "ah_away_0.0", 1.31, 1.31, market="ah", line=0.0),
+        _odds_row("ah_home", "ah_home_0.0", 3.33, 3.33, market="ah", line=0.0),
+        _odds_row("ah_home", "ah_home_1.0", 1.555, 1.56, market="ah", line=1.0),
+        _odds_row("over", "over_2.25", 1.83, 1.83, market="ou", line=2.25),
+        _odds_row("over", "over_2.5", 2.06, 2.17, market="ou", line=2.5),
+        _odds_row("under", "under_2.5", 1.754, 1.86, market="ou", line=2.5),
+    ]
+    card, _ = cb.build_card(fixtures, predictions, pd.DataFrame(hull), config, now=NOW)
+    margins = card.set_index("selection_key")["book_margin"].astype(float)
+    assert margins["1x2_home"] == pytest.approx(0.0525, abs=1e-4)
+    assert margins["ah_home_0.0"] == pytest.approx(1 / 1.31 + 1 / 3.33 - 1)
+    assert margins["over_2.5"] == pytest.approx(1 / 2.06 + 1 / 1.754 - 1)
+    # A line with one side only has no fair price.
+    assert not {"over_2.25", "ah_home_1.0"} & set(card["selection_key"])
+
+
+# --- labels, and what is shown ------------------------------------------------
+
+def _day(competition, count, best=5.2, start=0):
+    """`count` matches of one competition, each with one qualifying away price."""
+    fixtures, predictions, odds = [], [], []
+    for i in range(start, start + count):
+        name = f"{competition}|{i}"
+        fixtures.append({
+            "fixture_id": name, "competition_id": competition,
+            "date": pd.Timestamp("2026-08-24"), "home_team": "H", "away_team": "A",
+        })
+        predictions.append({"fixture_id": name, "lambda_home": 1.7, "lambda_away": 1.1})
+        for side, average, top in (
+            ("home", 1.90, 1.90), ("draw", 3.60, 3.60), ("away", 4.00, best + i / 100),
+        ):
+            odds.append({
+                **_odds_row(side, f"1x2_{side}", average, top),
+                "fixture_id": name, "competition_id": competition, "odds_pinnacle": average,
+            })
+    return pd.DataFrame(fixtures), pd.DataFrame(predictions), pd.DataFrame(odds)
+
+
+def _build(config, *days):
+    frames = [pd.concat(part, ignore_index=True) for part in zip(*days, strict=True)]
+    card, _ = cb.build_card(*frames, config, now=NOW)
+    return card[card["evidence"].notna()]
+
+
+def test_the_label_comes_from_the_measured_competitions(config):
+    picks = _build(config, _day("ENG.PL", 1, 4.4), _day("POR.PRIMEIRA", 1, 4.4))
+    assert dict(zip(picks["competition_id"], picks["evidence"], strict=True)) == {
+        "ENG.PL": "proven", "POR.PRIMEIRA": "experimental",
+    }
+
+
+def test_no_competition_is_proven_unless_it_is_named(config):
+    unlimited = replace(config, selection_rule=replace(config.selection_rule, competitions=()))
+    assert set(_build(unlimited, _day("ENG.PL", 1, 4.4))["evidence"]) == {"experimental"}
+
+
+def test_a_cup_gets_no_pick_because_it_could_not_be_settled(config):
+    assert _build(config, _day("UEFA.UCL", 1, 4.4)).empty
+
+
+def test_a_fourth_experimental_pick_is_kept_and_not_shown(config):
+    picks = _build(config, _day("POR.PRIMEIRA", 4, 4.4))
+    assert len(picks) == 4
+    assert (picks["stake_fraction"] == 0).all()
+    assert list(picks.loc[picks["shown"], "fixture_id"]) == [
+        "POR.PRIMEIRA|1", "POR.PRIMEIRA|2", "POR.PRIMEIRA|3",
+    ]
+
+
+@pytest.mark.parametrize("proven", [1, 2, 3])
+def test_staked_picks_come_first_in_the_three_places(config, proven):
+    """The Experimental prices are the better ones, and still wait their turn."""
+    picks = _build(config, _day("ENG.PL", proven, 4.4), _day("POR.PRIMEIRA", 4, 4.45))
+    staked = picks[picks["stake_fraction"] > 0]
+    assert len(staked)
+    assert set(staked["evidence"]) == {"proven"}
+    assert staked["shown"].all()
+    # Sizing can leave a Proven pick without a stake; its place is then free.
+    shown = picks[picks["shown"]]
+    assert len(shown) == 3
+    assert (shown["evidence"] == "experimental").sum() == 3 - len(staked)
+
+
+def test_an_experimental_pick_with_a_failing_grade_is_not_shown(config):
+    """Above the odds ceiling of 8."""
+    picks = _build(config, _day("POR.PRIMEIRA", 1, 8.5))
+    assert list(picks["grade"]) == ["F"]
+    assert not picks["shown"].any()

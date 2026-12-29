@@ -539,6 +539,34 @@ def test_the_refusal_code_is_unchanged_by_the_clearer_prose(client):
     assert body["refusal"]["reason_code"] == "DECISION_CONFIG_UNFITTED"
 
 
+def test_experimental_picks_are_listed_with_no_stake_and_not_counted(client):
+    from datetime import UTC, datetime
+
+    from statpitch.serving.app import predictor
+
+    today = datetime.now(UTC).date().isoformat()
+    saved = _fake_card(client, [today] * 4)
+    card = predictor().artifacts.card
+    card["rule_edge"] = [0.01, 0.02, 0.03, 0.04]
+    card["stake_fraction"] = [0.001, 0.0, 0.0, 0.0]
+    card["evidence"] = ["proven", "experimental", "experimental", None]
+    card["shown"] = [True, True, False, False]
+    try:
+        for route in ("/bets/today", "/card/upcoming"):
+            body = client.get(route).json()
+            assert [(b["evidence"], b["stake_fraction"]) for b in body["bets"]] == [
+                ("proven", 0.001), ("experimental", 0.0),
+            ]
+            assert body["experimental_count"] == 1
+            assert body["total_exposure"] == 0.001
+            assert body["reason"] == "1 selection(s) recommended."
+        assert client.get("/bets/today").json()["count"] == 1
+        labels = [r["evidence"] for r in client.get("/card/upcoming").json()["assessments"]]
+        assert labels == ["proven", "experimental", "experimental", None]
+    finally:
+        predictor().artifacts.card = saved
+
+
 # --- the daily bet, and the rule behind it ------------------------------------
 
 def test_bets_today_reports_the_rule_it_selected_under(client):
@@ -565,6 +593,9 @@ def test_every_rule_recommendation_cleared_the_rule(client):
     cleared the rule, so asserting that it did would contradict its own reason."""
     body = client.get("/bets/today").json()
     for bet in body["bets"]:
+        if bet["evidence"] == "experimental":
+            assert bet["stake_fraction"] == 0
+            continue
         assert bet["stake_fraction"] > 0
         assert bet["selection_basis"] in {"rule", "confidence"}
         if bet["selection_basis"] == "rule":
@@ -576,7 +607,7 @@ def test_the_two_tiers_never_appear_on_the_same_day(client):
     """The fallback fires only when the rule leaves the day empty, so a day
     carrying both would mean it ran when it should not have."""
     body = client.get("/bets/today").json()
-    bases = {b["selection_basis"] for b in body["bets"]}
+    bases = {b["selection_basis"] for b in body["bets"] if b["stake_fraction"] > 0}
     assert bases != {"rule", "confidence"}
 
 
@@ -628,13 +659,13 @@ def test_no_qualifying_price_yields_no_bet_rather_than_the_least_bad(client):
     """A day with nothing clearing the threshold is a day with no bet."""
     body = client.get("/bets/today").json()
     if body["count"] == 0:
-        assert body["bets"] == []
+        assert len(body["bets"]) == body["experimental_count"]
         assert "reason" in body
 
 
 def test_bets_are_ranked_by_the_rule_edge(client):
     body = client.get("/bets/today").json()
-    edges = [b["rule_edge"] for b in body["bets"]]
+    edges = [b["rule_edge"] for b in body["bets"] if b["stake_fraction"] > 0]
     assert edges == sorted(edges, reverse=True)
 
 

@@ -48,7 +48,7 @@ python -m statpitch.ops.jobs settle_ledger
 | [`retrain.yml`](../.github/workflows/retrain.yml) | `0 3 1 * *` | results, `models/live.json`, predictions; a GitHub Release; MLflow |
 | [`promote-model.yml`](../.github/workflows/promote-model.yml) | by hand | `models/live.json`, predictions; the live label in MLflow |
 | [`settle-ledger.yml`](../.github/workflows/settle-ledger.yml) | `0 4 * * *` | `data/bet_ledger.jsonl` |
-| [`flag-card.yml`](../.github/workflows/flag-card.yml) | `0 6 * * *` | `data/bet_ledger.jsonl` |
+| [`flag-card.yml`](../.github/workflows/flag-card.yml) | after `capture-odds.yml` | `data/bet_ledger.jsonl` |
 | [`ci.yml`](../.github/workflows/ci.yml) | on push / PR | nothing |
 
 Settlement runs before flagging so a day's results land before that day's card is
@@ -60,9 +60,9 @@ built.
 after a flaky runner. The ledger is append-only, so a second append does not
 overwrite anything — it silently doubles both the exposure and the sample size,
 and the inflated sample then flows into the CLV statistics as if it were
-independent evidence. `flag_card` keys on `(fixture_id, selection)` already
-flagged *that day*, so a re-run skips them and a genuine re-flag on a later date
-still works. `settle_ledger` only touches entries that are still pending, so
+independent evidence. `flag_card` looks at the matches of today and tomorrow, and
+records each `(fixture_id, selection)` once, at its first price. It refuses a match
+that has started and a price more than 6 hours old. `settle_ledger` only touches entries that are still pending, so
 re-running it is a no-op rather than a rewrite.
 
 **Cron is best-effort, and the CLV label depends on the clock.** GitHub's
@@ -73,7 +73,7 @@ record uses the **actual** run time, never the nominal cron time, and the job
 compares the two and reports a drift beyond 30 minutes as a warning.
 
 GitHub does not expose the instant a schedule was meant to fire, so the workflow
-reconstructs it (`date -u +%Y-%m-%dT06:00:00+00:00`). That hour is duplicated
+reconstructs it (`date -u +%Y-%m-%dT04:00:00+00:00`). That hour is duplicated
 between the `cron:` line and the `Derive nominal slot` step, which is exactly the
 kind of pair that rots — [`test_deployment.py`](../tests/test_deployment.py)
 asserts the two agree. A run delayed across midnight computes *tomorrow's* slot
@@ -81,7 +81,7 @@ and would otherwise report itself as early, so a slot in the future is flagged
 too.
 
 The slot is derived **only for `schedule` runs**. A manually dispatched run is
-neither early nor late, and deriving one anyway made both jobs report their slot
+neither early nor late, and deriving one anyway made the jobs report their slot
 as hours in the future on the first manual trigger — arithmetically correct,
 meaningless about the run. A warning that fires when nothing is wrong teaches the
 reader to skip it on the scheduled path, which is the only thing standing between
@@ -93,7 +93,8 @@ argument at all and report no drift.
 between the append and the push destroys the runner with the file on it, and no
 later run can tell the work happened. Queueing is slower and correct. Pushes
 rebase and retry rather than forcing, because the ledger's whole value is that
-earlier entries are never rewritten.
+earlier entries are never rewritten. `check_append_only.py` enforces that before
+each commit and in CI: a line may gain its result once, and nothing else.
 
 ### Two operational facts worth knowing
 

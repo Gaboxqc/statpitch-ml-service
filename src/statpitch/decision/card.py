@@ -46,10 +46,11 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-import numpy as np
 import pandas as pd
 
+from statpitch import taxonomy
 from statpitch.decision import bet_grader, devig, market_engine, staking, value
+from statpitch.decision.clv_tracker import Evidence
 from statpitch.models.dixon_coles import score_matrix
 
 log = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ CARD_COLUMNS = (
     "edge_prob", "expected_value", "price_edge", "model_edge",
     "grade", "composite", "reasons", "stake_fraction",
     "rule_edge", "rule_qualified", "rule_declined", "reference_odds",
+    "evidence", "shown",
     "pricing", "model_odds", "selection_basis",
     "book_margin", "max_book_sum", "n_books", "capture_id",
     "w", "config_version", "config_status", "model_version", "generated_at",
@@ -134,86 +136,93 @@ def latest_capture(odds: pd.DataFrame) -> pd.DataFrame:
     ).reset_index(drop=True)
 
 
+@dataclass(frozen=True, slots=True)
+class Quote:
+    """One selection of a complete book, with the figures of that book alone."""
+
+    fair: float
+    consensus: float
+    #: The best quote, or None when no source gave one.
+    available: float | None
+    #: The bookmaker's cut in this selection's own market and line.
+    margin: float
+    n_books: int | None
+    capture_id: str
+    reference_fair: float | None = None
+    reference_price: float | None = None
+
+
+def _books(rows: pd.DataFrame) -> list[list[pd.Series]]:
+    """The complete books quoted for one fixture, one per market and line.
+
+    Over 2.5 belongs with under 2.5, and a home handicap of -0.5 with +0.5 away.
+    Joining a price to one of another line gives a margin that no bookmaker
+    charges: Hull v Leeds read 17.1% on 2026-12-28, for a real 5.3%.
+    """
+    found: dict[tuple[str, float], dict[str, pd.Series]] = {}
+    for _, row in rows.iterrows():
+        market, selection = str(row["market"]), str(row["selection"])
+        if selection not in _DEVIG_GROUPS.get(market, ()):
+            continue
+        line = 0.0 if pd.isna(row["line"]) else float(row["line"])
+        key = (market, -line if selection == "ah_away" else line)
+        found.setdefault(key, {})[selection] = row
+    return [
+        [book[name] for name in _DEVIG_GROUPS[market]]
+        for (market, _), book in found.items()
+        if len(book) == len(_DEVIG_GROUPS[market])
+    ]
+
+
 def fair_book(
     rows: pd.DataFrame, method: devig.Method, reference: str | None = None
-) -> tuple[
-    dict[str, float], dict[str, float], dict[str, float],
-    dict[str, float], dict[str, float], float | None, float | None,
-]:
-    """De-vig every complete market quoted for one fixture.
+) -> tuple[dict[str, Quote], float | None]:
+    """De-vig every complete book quoted for one fixture.
 
-    Returns (fair probabilities, available prices, consensus prices, mean
-    consensus margin, minimum best-of-N book sum) keyed by `market_engine`
-    selection key.
+    Returns the quotes by `market_engine` selection key, and the lowest sum of
+    best-of-N implied probabilities among the books.
 
-    The consensus price is returned as well as the fair probability derived from
-    it, because they are different numbers and must not share a column. The
-    quoted consensus carries the overround; the fair odds do not, and are
-    therefore always the longer of the two. Writing `1/q_fair` into a field named
-    `odds_avg` — which is the *quoted* consensus everywhere else in this
-    project — is the FR-16a conflation in miniature.
+    The consensus price is kept beside the fair probability derived from it,
+    because they are different numbers and must not share a column. The quoted
+    consensus carries the overround; the fair odds do not, and are therefore
+    always the longer of the two.
 
-    The book sum on `odds_max` is returned alongside because a value below 1.0
-    is proof the quotes were not simultaneously available, and that is a
-    property of the fixture rather than of any one selection.
+    A book sum below 1.0 is proof the quotes were not simultaneously available.
     """
-    fair: dict[str, float] = {}
-    available: dict[str, float] = {}
-    consensus_price: dict[str, float] = {}
-    reference_price: dict[str, float] = {}
-    reference_fair: dict[str, float] = {}
-    margins: list[float] = []
+    quotes: dict[str, Quote] = {}
     max_sums: list[float] = []
 
-    for market, members in _DEVIG_GROUPS.items():
-        block = rows[rows["market"] == market]
-        if block.empty:
+    for book in _books(rows):
+        if any(pd.isna(row["odds_avg"]) for row in book):
             continue
-        by_selection = {str(r["selection"]): r for _, r in block.iterrows()}
-        if not all(name in by_selection for name in members):
-            continue
-
-        consensus = [by_selection[name]["odds_avg"] for name in members]
-        if any(pd.isna(price) for price in consensus):
-            continue
-
-        result = devig.devig([float(p) for p in consensus], method)
-        margins.append(result.margin)
+        result = devig.devig([float(row["odds_avg"]) for row in book], method)
 
         # The sharp reference, de-vigged as its own complete book. This is the
         # quantity MODEL_CARD 5's finding is defined on, and it only became
         # obtainable live when a source carrying Pinnacle was added.
-        if reference:
-            quotes = [by_selection[name].get(reference) for name in members]
-            if not any(price is None or pd.isna(price) for price in quotes):
-                sharp = devig.devig([float(p) for p in quotes], method)
-                for name, probability in zip(members, sharp.probabilities, strict=True):
-                    key = str(by_selection[name]["selection_key"])
-                    reference_fair[key] = float(probability)
-                    reference_price[key] = float(by_selection[name][reference])
+        sharp: list[float | None] = [None] * len(book)
+        if reference and not any(pd.isna(row.get(reference)) for row in book):
+            sharp = [
+                float(p)
+                for p in devig.devig([float(row[reference]) for row in book], method).probabilities
+            ]
 
-        best = [by_selection[name]["odds_max"] for name in members]
-        if not any(pd.isna(price) for price in best):
-            max_sums.append(float(sum(1.0 / float(p) for p in best)))
+        if not any(pd.isna(row["odds_max"]) for row in book):
+            max_sums.append(sum(1.0 / float(row["odds_max"]) for row in book))
 
-        for name, probability in zip(members, result.probabilities, strict=True):
-            row = by_selection[name]
-            key = str(row["selection_key"])
-            fair[key] = float(probability)
-            consensus_price[key] = float(row["odds_avg"])
-            price = row["odds_max"]
-            if pd.notna(price):
-                available[key] = float(price)
+        for row, fair, sharp_fair in zip(book, result.probabilities, sharp, strict=True):
+            quotes[str(row["selection_key"])] = Quote(
+                fair=float(fair),
+                consensus=float(row["odds_avg"]),
+                available=None if pd.isna(row["odds_max"]) else float(row["odds_max"]),
+                margin=float(result.margin),
+                n_books=None if pd.isna(row["n_books"]) else int(row["n_books"]),
+                capture_id=str(row["capture_id"]),
+                reference_fair=sharp_fair,
+                reference_price=None if sharp_fair is None else float(row[str(reference)]),
+            )
 
-    return (
-        fair,
-        available,
-        consensus_price,
-        reference_fair,
-        reference_price,
-        float(np.mean(margins)) if margins else None,
-        min(max_sums) if max_sums else None,
-    )
+    return quotes, min(max_sums) if max_sums else None
 
 
 #: Why the selection rule declined a row, or None when it qualified.
@@ -255,6 +264,28 @@ def _why_the_rule_declined(
     if edge <= rule.threshold:
         return RULE_DECLINED_BELOW_THRESHOLD
     return None
+
+
+def _evidence(
+    rule, edge: float | None, market_family: str, competition_id: str
+) -> str | None:
+    """The label of a pick, or None when the price doesn't beat the reference.
+
+    Only the competitions named in the config are Proven: an empty list means the
+    rule isn't limited, not that every competition was measured.
+
+    A competition without archived closing prices gets no pick at all, because it
+    could never be settled. That is every cup until task 20.
+    """
+    if not rule.is_active or not rule.covers(market_family):
+        return None
+    if edge is None or edge <= rule.threshold:
+        return None
+    if not taxonomy.get(competition_id).benchmark_coverage:
+        return None
+    return str(
+        Evidence.PROVEN if competition_id in rule.competitions else Evidence.EXPERIMENTAL
+    )
 
 
 def _grade_kwargs(config) -> dict:
@@ -325,10 +356,14 @@ def build_card(
         competition_id = str(rows["competition_id"].iloc[0])
 
         rule = config.selection_rule
-        fair, available, consensus, sharp_fair, sharp_price, margin, max_sum = fair_book(
+        quotes, max_sum = fair_book(
             rows, config.devig_method(competition_id),
             reference=rule.reference if rule.is_active else None,
         )
+        fair = {key: quote.fair for key, quote in quotes.items()}
+        available = {
+            key: quote.available for key, quote in quotes.items() if quote.available is not None
+        }
         if not fair or not available:
             stats.skipped_no_devigable_market += 1
             continue
@@ -365,28 +400,29 @@ def build_card(
         if not assessments:
             continue
 
-        context = bet_grader.GradingContext(
-            book_margin=margin,
-            n_books=int(rows["n_books"].iloc[0]) if pd.notna(rows["n_books"].iloc[0]) else None,
-            odds_coverage=bool(meta.get("odds_coverage", True)),
-        )
         # "Back it when the best quote beats the sharp book's fair value."
         # Computed against the REFERENCE, never against the consensus: Phase C
         # measured the consensus-referenced version as regression to the mean,
         # and grading on it would encode an artifact as a signal.
         rule_edge = {
-            key: float(available[key] * sharp_fair[key] - 1.0)
-            for key in available
-            if key in sharp_fair
+            key: float(price * sharp - 1.0)
+            for key, price in available.items()
+            if (sharp := quotes[key].reference_fair) is not None
         }
-        graded, _ = bet_grader.grade_book(
-            assessments, context, edges=rule_edge, **_grade_kwargs(config)
-        )
-        grades = {g.key: g for g in graded}
 
         stats.fixtures_carded += 1
         for assessment in assessments:
-            bet = grades[assessment.key]
+            quote = quotes[assessment.key]
+            bet = bet_grader.grade(
+                assessment,
+                bet_grader.GradingContext(
+                    book_margin=quote.margin,
+                    n_books=quote.n_books,
+                    odds_coverage=bool(meta.get("odds_coverage", True)),
+                ),
+                edge=rule_edge.get(assessment.key),
+                **_grade_kwargs(config),
+            )
             stats.selections_assessed += 1
             stats.grades[bet.grade.value] = stats.grades.get(bet.grade.value, 0) + 1
             if assessment.expected_value > 0:
@@ -417,7 +453,7 @@ def build_card(
                     "p_used": assessment.p_model,
                     # Quoted consensus and de-vigged fair odds, kept apart: the
                     # first carries the overround, the second does not.
-                    "odds_avg": consensus.get(assessment.key),
+                    "odds_avg": quote.consensus,
                     "fair_odds": assessment.fair_odds,
                     "odds_max": assessment.o_avail,
                     "edge_prob": assessment.edge_prob,
@@ -427,7 +463,11 @@ def build_card(
                     "rule_edge": edge,
                     "rule_qualified": qualified,
                     "rule_declined": declined,
-                    "reference_odds": sharp_price.get(assessment.key),
+                    "evidence": _evidence(
+                        rule, edge, str(selection.family), competition_id
+                    ),
+                    "shown": False,
+                    "reference_odds": quote.reference_price,
                     "pricing": "market",
                     "model_odds": (
                         float(1.0 / selection.probability)
@@ -438,10 +478,10 @@ def build_card(
                     "composite": bet.composite,
                     "reasons": "; ".join(bet.reasons),
                     "stake_fraction": 0.0,
-                    "book_margin": margin,
+                    "book_margin": quote.margin,
                     "max_book_sum": max_sum,
-                    "n_books": context.n_books,
-                    "capture_id": str(rows["capture_id"].iloc[0]),
+                    "n_books": quote.n_books,
+                    "capture_id": quote.capture_id,
                     "w": w,
                     "config_version": config.config_version,
                     "config_status": config.status,
@@ -483,6 +523,7 @@ def build_card(
         _size_the_slate(card, slate, slate_index, config, stats)
 
     _fill_empty_days(card, config, stats)
+    _choose_what_is_shown(card, config)
 
     return card.reset_index(drop=True), stats
 
@@ -554,6 +595,7 @@ def _model_priced_rows(
                 "rule_edge": None, "rule_qualified": False,
                 # No quote at all, so the rule never got as far as an edge.
                 "rule_declined": RULE_DECLINED_NO_REFERENCE,
+                "evidence": None, "shown": False,
                 "reference_odds": None,
                 "pricing": "model",
                 "model_odds": float(1.0 / probability) if probability > 0 else None,
@@ -672,6 +714,27 @@ def _fill_empty_days(card: pd.DataFrame, config, stats: CardStats) -> None:
     staked = card["stake_fraction"] > 0
     stats.staked = int(staked.sum())
     stats.total_exposure = float(card.loc[staked, "stake_fraction"].sum())
+
+
+def _choose_what_is_shown(card: pd.DataFrame, config) -> None:
+    """At most `max_per_day` picks a day: the staked ones, then Experimental.
+
+    An Experimental pick needs a grade that a stake would need, and never gets
+    the stake. Every other pick stays on the card with `shown` false, so that it
+    is recorded all the same.
+    """
+    card["shown"] = card["stake_fraction"] > 0
+    limit = config.selection_rule.max_per_day
+    candidates = card[
+        (card["evidence"] == str(Evidence.EXPERIMENTAL))
+        & card["grade"].isin([g.value for g in bet_grader.Grade if g.is_stakeable])
+    ]
+    for day, group in candidates.groupby("date"):
+        best = group.sort_values("rule_edge", ascending=False, kind="stable").index
+        if limit is not None:
+            taken = int(card.loc[card["date"] == day, "shown"].sum())
+            best = best[: max(0, limit - taken)]
+        card.loc[best, "shown"] = True
 
 
 def _size_the_slate(

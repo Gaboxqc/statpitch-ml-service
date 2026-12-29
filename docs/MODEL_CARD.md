@@ -730,6 +730,22 @@ measured rule on a new price panel.
 
 ---
 
+**Labels and measurement, 2026-12-29.** A pick in one of the six measured
+competitions is Proven. Any other is Experimental and has no stake. Every pick is
+recorded, shown or not, and the two are never added together.
+
+The gain over the closing price now compares fair probabilities from the average
+price, at the pick and at the close. Comparing best prices flattered it: the live
+best comes from about 25 bookmakers and the closing one from fewer, worth about
+1.5% in the Premier League. On 2019/20 to 2023/24 the new measure gives +0.61% for
+Proven picks (12,426) and +0.03% for every bet in the same leagues.
+
+By this measure Portugal would also pass t > 2 (2.5). It stays Experimental: it
+didn't pass the test the six were chosen by (1.1), and changing the test after
+seeing the result proves nothing.
+
+---
+
 ## 12. The confidence tier, and why it is separate
 
 *Added 2026-09-01. Switched off 2026-12-24* (`selection_rule.fallback.enabled`): *a

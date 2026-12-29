@@ -1,10 +1,14 @@
 name: Flag card
 
-# 06:00 UTC daily. The hour is duplicated in the "Derive nominal slot" step
-# below; changing one without the other makes every run report itself as late.
+# Starts when "Capture odds" has finished, so that a pick is recorded at the price
+# just saved. On a fixed hour the two could swap places, because GitHub starts
+# schedules hours late, and a pick then got yesterday's price or came after
+# kickoff.
 on:
-  schedule:
-    - cron: "0 6 * * *"
+  workflow_run:
+    workflows: [Capture odds]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,10 +24,14 @@ concurrency:
 
 jobs:
   flag:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # The branch as it is now: this run may have waited behind a settlement.
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
@@ -35,29 +43,8 @@ jobs:
           pip install -r requirements.txt
           pip install -e . --no-deps
 
-      # GitHub exposes the cron expression, not the instant it was meant to fire,
-      # so the slot is reconstructed here. Scheduled workflows are best-effort and
-      # are routinely delayed at peak; the job compares this against its real
-      # start time and says so when the gap is large, rather than stamping a
-      # "Friday" snapshot on something taken hours later.
-      #
-      # Only a SCHEDULED run has a slot it can be late for. A manually dispatched
-      # run is neither early nor late, and deriving one anyway made both jobs
-      # report their slot as hours "in the future" on the first manual run —
-      # a warning that was correct about the arithmetic and meaningless about the
-      # run. Noise like that trains a reader to skip the warning on the scheduled
-      # path, which is the one it exists for.
-      - name: Derive nominal slot
-        id: slot
-        if: github.event_name == 'schedule'
-        run: echo "at=$(date -u +%Y-%m-%dT06:00:00+00:00)" >> "$GITHUB_OUTPUT"
-
-      # The flag is omitted entirely when the slot is empty, so a dispatched run
-      # is not handed a nominal time it should not be judged against.
-      - name: Flag today's card
-        env:
-          SLOT: ${{ steps.slot.outputs.at }}
-        run: python -m statpitch.ops.jobs flag_card ${SLOT:+--scheduled-for $SLOT}
+      - name: Record the picks
+        run: python -m statpitch.ops.jobs flag_card
 
       - name: Commit the ledger if it changed
         run: |
@@ -68,13 +55,14 @@ jobs:
             echo "ledger unchanged; nothing to commit"
             exit 0
           fi
+          python scripts/check_append_only.py --uncommitted
           git add data/bet_ledger.jsonl
           git commit -m "flag_card: $(date -u +%Y-%m-%d)"
           # Another queued run, or a human, may have pushed since checkout. Rebase
           # rather than force: the ledger's whole value is that earlier entries
           # are never rewritten.
           for attempt in 1 2 3; do
-            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push; then
+            if git pull --rebase --autostash origin main && git push origin HEAD:main; then
               exit 0
             fi
             echo "push attempt ${attempt} lost a race; retrying"

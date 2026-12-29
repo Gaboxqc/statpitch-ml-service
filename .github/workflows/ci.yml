@@ -115,6 +115,6 @@ jobs:
 
       # Here because this job has the whole history. An edited line would undo the
       # proof that a prediction or a price came before kickoff.
-      - name: Saved predictions and prices were only added to
+      - name: Saved predictions, prices and picks were only added to
         if: ${{ !cancelled() }}
         run: python scripts/check_append_only.py

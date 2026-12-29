@@ -6,6 +6,8 @@ ROI with negative CLV must be reported as absence of edge rather than success.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from statpitch.decision import clv_tracker as ct
@@ -270,3 +272,30 @@ def test_summary_reports_both_metrics_and_a_verdict():
     text = ct.summarise(_settled([0.01, 0.02, 0.015]))
     assert "Friday-to-close CLV" in text
     assert "ROI" in text
+
+
+# --- labels, gain and one-unit profit -----------------------------------------
+
+def test_an_experimental_pick_cannot_carry_a_stake():
+    with pytest.raises(ct.LedgerError, match="stake"):
+        _entry(evidence=ct.Evidence.EXPERIMENTAL)
+    assert _entry(evidence=ct.Evidence.EXPERIMENTAL, stake_fraction=0.0).stake_fraction == 0
+
+
+def test_the_gain_uses_fair_probabilities_and_not_best_prices():
+    """Picked at a fair 50%, closed at a fair 51%: a gain of 2%."""
+    entry = _entry(q_fair=0.50)
+    ct.settle(
+        entry, odds_closing=1.5, closing_price_source=ct.PriceSource(entry.price_source),
+        result=ct.Result.WON, q_fair_closing=0.51,
+    )
+    assert entry.gain == pytest.approx(0.02)
+    assert entry.unit_profit == pytest.approx(entry.odds_taken - 1)
+    assert ct.report([entry], measure="gain").mean_clv == pytest.approx(0.02)
+
+
+def test_the_59_old_rows_are_legacy_in_the_real_ledger():
+    path = Path(__file__).resolve().parents[1] / "data" / "bet_ledger.jsonl"
+    entries = ct.BetLedger(path, read_only=True).entries
+    assert {e.evidence for e in entries[:59]} == {"legacy"}
+    assert all(e.evidence != "legacy" for e in entries[59:])

@@ -115,6 +115,19 @@ def test_settling_again_changes_nothing(ledger_path, results, odds):
     assert ledger_path.read_text(encoding="utf-8") == before
 
 
+def test_settling_leaves_every_other_line_as_it_was(ledger_path, results, odds):
+    """An old row has no label, and must not gain one because another settled."""
+    import json
+
+    old = json.loads(_entry(fixture="GER.BUNDESLIGA|2026-2027|Nobody|Nowhere").to_json())
+    del old["evidence"], old["shown"]
+    line = json.dumps(old)
+    ledger_path.write_text(line + "\n", encoding="utf-8")
+    _, entries = _settle(ledger_path, results, odds, _entry())
+    assert ledger_path.read_text(encoding="utf-8").splitlines()[0] == line
+    assert [(e.evidence, e.is_settled) for e in entries] == [("legacy", False), ("legacy", True)]
+
+
 def test_a_pick_nobody_priced_keeps_its_result_out_of_the_averages(
     ledger_path, results, odds
 ):

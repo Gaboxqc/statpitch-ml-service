@@ -68,7 +68,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 ## D. Picks and European cups (R3, R4)
 
-- [ ] **16. Label and record every pick** (ML repo). Proven or Experimental, with no stake on Experimental.
+- [x] **16. Label and record every pick** (ML repo). Proven or Experimental, with no stake on Experimental.
   *Done when* tests show the two are never added together, picks outside the top 3 are recorded, and old rows are marked `legacy`.
 - [ ] **17. Show the labels** (gabox-api and website).
   *Done when* an Experimental pick appears with its label and no stake, and a day without picks says "no bet today".

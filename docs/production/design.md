@@ -109,7 +109,9 @@ Today the settled bets and results are for Pro accounts only.
 
 - Rows are only added. The prediction that counts is the last one saved before kickoff.
 - The last row of a match in `scores/` counts. A correction adds a row, and a row marked `withdrawn` takes the score back.
-- `data/bet_ledger.jsonl` gains `evidence` (`proven` or `experimental`), `shown`, and `closing_captured_at`. Old rows are marked `legacy` and left out of both results.
+- `data/bet_ledger.jsonl` gains `evidence` (`proven` or `experimental`), `shown`, and (with task 20, for cups) `closing_captured_at`. Old rows are read as `legacy`, without editing them, and left out of both results.
+
+**Gain over the closing price:** fair probability at the close over the one when picked, minus 1, both from the average price without the bookmaker's cut. Comparing best prices flatters the result, because the live best comes from more bookmakers.
 
 **Closing price source:** football-data.co.uk for the leagues, as now. For cups, the last Pinnacle price saved within 3 hours of kickoff. If there is none, the pick settles without a closing-price result.
 

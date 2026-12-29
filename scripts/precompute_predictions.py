@@ -13,6 +13,10 @@ with form, xG and rest days missing, and nothing said so. `coverage_gap` now
 compares the live rows with training rows and logs an error for each column that
 is emptier than it should be.
 
+UEFA matches come from the artifact's European model (`models.european`) when it has
+one. It has its own inputs, and the league model's numbers and reasons for those
+matches are replaced by its own.
+
 Also written: `explanations.parquet` (FR-32), from the same model and rows, and
 `rating_snapshot.json`, which lets the API answer for pairings not listed here.
 """
@@ -78,6 +82,53 @@ def _fill_unrated(rows: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _uefa_rows(assembled: pipeline.Assembled, model: GoalModel) -> pd.DataFrame:
+    """The matches the European model predicts: none for an artifact without one."""
+    rows = assembled.european_upcoming
+    return rows if model.european is not None else rows.iloc[:0]
+
+
+def _predict(
+    model: GoalModel, rows: pd.DataFrame, uefa: pd.DataFrame
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Goal rates, rho and 1X2 probabilities, with the European model's for `uefa`."""
+    lambda_home, lambda_away = model.predict(rows)
+    probabilities = model.predict_one_x_two(rows)
+    # The fitted low-score correction travels with the rates it was fitted against;
+    # serving has none of its own.
+    rho = np.array([float(model.rho.get(str(c), 0.0)) for c in rows["competition_id"]])
+    if model.european is not None and not uefa.empty:
+        at = pd.Index(rows["match_id"]).get_indexer(uefa["match_id"])
+        lambda_home[at], lambda_away[at] = model.european.predict(uefa)
+        probabilities[at] = model.european.predict_one_x_two(uefa)
+        rho[at] = 0.0
+    return lambda_home, lambda_away, rho, probabilities
+
+
+def _with_start_elo(rows: pd.DataFrame, uefa: pd.DataFrame) -> pd.DataFrame:
+    """Show the ratings a UEFA prediction was made from, not the latest ones."""
+    if uefa.empty:
+        return rows
+    out = rows.copy()
+    mine = out["match_id"].isin(uefa["match_id"])
+    for side in ("home", "away"):
+        used = uefa.set_index("match_id")[f"{side}_start_elo"]
+        out.loc[mine, f"{side}_elo"] = out.loc[mine, "match_id"].map(used)
+    return out
+
+
+def _explanations(
+    model: GoalModel, rows: pd.DataFrame, uefa: pd.DataFrame
+) -> pd.DataFrame:
+    league = rows[~rows["match_id"].isin(uefa["match_id"])].reset_index(drop=True)
+    parts = []
+    if not league.empty:
+        parts.append(explain.explanations_frame(model, league, league["match_id"]))
+    if model.european is not None and not uefa.empty:
+        parts.append(model.european.explanations_frame(uefa))
+    return pd.concat(parts, ignore_index=True)
+
+
 def _report_gaps(assembled: pipeline.Assembled, columns: list[str]) -> None:
     gaps = pipeline.coverage_gap(assembled.history, assembled.upcoming, columns)
     for column, gap in sorted(gaps.items()):
@@ -115,6 +166,8 @@ def main() -> int:
         log.error("%s needs columns the pipeline no longer builds: %s", version, missing)
         return 1
     _report_gaps(assembled, model.feature_columns)
+    uefa = _uefa_rows(assembled, model)
+    rows = _with_start_elo(rows, uefa)
 
     known = {side: _known_clubs(model, rows, side) for side in ("home", "away")}
     source = {
@@ -135,9 +188,9 @@ def main() -> int:
             int((~keep).sum()),
         )
     rows = _fill_unrated(rows)[keep].reset_index(drop=True)
+    uefa = uefa[uefa["match_id"].isin(rows["match_id"])].reset_index(drop=True)
 
-    lambda_home, lambda_away = model.predict(rows)
-    probabilities = model.predict_one_x_two(rows)
+    lambda_home, lambda_away, rho, probabilities = _predict(model, rows, uefa)
 
     # Rows carry canonical club names; the API and the card join on the fixture
     # list's own.
@@ -151,11 +204,7 @@ def main() -> int:
             "away_team": listed["away_team"].to_numpy(),
             "lambda_home": lambda_home,
             "lambda_away": lambda_away,
-            # The fitted low-score correction travels with the rates it was fitted
-            # against; serving has none of its own.
-            "rho": [
-                float(model.rho.get(str(c), 0.0)) for c in rows["competition_id"]
-            ],
+            "rho": rho,
             "prob_home": probabilities[:, 0],
             "prob_draw": probabilities[:, 1],
             "prob_away": probabilities[:, 2],
@@ -168,7 +217,7 @@ def main() -> int:
             "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         }
     )
-    explanations = explain.explanations_frame(model, rows, rows["match_id"])
+    explanations = _explanations(model, rows, uefa)
     explanations["model_version"] = version
 
     processed = paths.processed_dir()
@@ -213,6 +262,8 @@ def _write_snapshot(
         results_through=str(assembled.results_through.date()),
         rho={str(k): float(v) for k, v in model.rho.items()},
         aliases=assembled.spellings,
+        european=model.european,
+        start_elo=assembled.start_elo,
     ).save(path)
 
 

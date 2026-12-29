@@ -79,6 +79,8 @@ Beating the closing price can only be measured with a price taken near kickoff.
 
 **Pick: B.** It combines Club Elo with the project's own ratings. It goes live only if it does at least as well as today's Elo formula on past seasons. 2025/26 is not used to choose it.
 
+*Corrected 2026-12-29:* the formula wasn't what listed European matches used. They got the league model, which is worse than the formula there. The European model replaces it, and so would the formula if it were better.
+
 ### D7. Who writes the explanations (R6)
 | | A. Hosted free API (Groq) | B. Small open model run inside the GitHub job |
 |---|---|---|

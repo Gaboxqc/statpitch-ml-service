@@ -32,7 +32,8 @@ from statpitch import decision_config, paths
 from statpitch.data import store
 from statpitch.features import build as fb
 from statpitch.features import pipeline
-from statpitch.models import live, tracking, training, versions
+from statpitch.models import entrant_prior as ep
+from statpitch.models import european, live, tracking, training, versions
 from statpitch.models.goals import DEFAULT_PARAMS
 
 log = logging.getLogger("train")
@@ -236,6 +237,22 @@ def main() -> int:
         in_sample["log_loss"],
     )
 
+    # Chosen by its own rule, not by the gate, which compares whole league models.
+    unrated_elo = ep.pooled_elo_from_file(paths.data_root() / "entrant_prior.json")
+    if unrated_elo is None:
+        log.error("no entrant_prior.json; unrated clubs in UEFA matches have no level")
+        return 1
+    chosen = european.choose(built.european, seasons, unrated_elo)
+    if chosen is None:
+        log.error("no UEFA matches to train the European model on")
+        return 1
+    final.european, uefa = chosen
+    log.info(
+        "UEFA matches: %s, model %.4f v formula %.4f (%+.4f, standard error %.4f, n=%d)",
+        uefa["served"], uefa["log_loss"], uefa["formula_log_loss"],
+        uefa["improvement"], uefa["standard_error"], uefa["n"],
+    )
+
     if args.dry_run:
         log.info("dry run — no artifact written")
         return 0
@@ -266,6 +283,7 @@ def main() -> int:
             "vs_market": market,
             "folds": folds,
             "final_in_sample": in_sample,
+            "european": uefa,
         },
         notes=args.notes,
     )

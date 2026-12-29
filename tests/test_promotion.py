@@ -114,7 +114,12 @@ def retrain(models, monkeypatch):
         for name, fake in fakes.items():
             monkeypatch.setattr(train.training, name, fake)
         monkeypatch.setattr(train.pipeline, "assemble", lambda: SimpleNamespace(
-            history=frame, results_through=pd.Timestamp.today().normalize()))
+            history=frame, european=None,
+            results_through=pd.Timestamp.today().normalize()))
+        monkeypatch.setattr(train.european, "choose", lambda *a: (None, {
+            "served": "elo_formula", "log_loss": 1.0, "formula_log_loss": 0.9,
+            "improvement": -0.1, "standard_error": 0.01, "n": 800,
+        }))
         monkeypatch.setattr(train.store, "load", lambda name: None)
         monkeypatch.setattr(train.fb, "feature_columns", lambda frame: ["elo_diff"])
         monkeypatch.setattr(train, "_input_checksums", lambda: {"a": "b"})
@@ -132,7 +137,10 @@ def test_a_worse_model_is_refused_with_its_reason(retrain, client):
 
     assert live.path().read_bytes() == before
     assert tracking.live_version() == OLD
-    tags = client.get_run(tracking.run_of(NEW)).data.tags
+    data = client.get_run(tracking.run_of(NEW)).data
+    assert data.tags["european.served"] == "elo_formula"
+    assert data.metrics["european.improvement"] == -0.1
+    tags = data.tags
     assert tags["gate"] == "refused"
     assert f"log-loss improvement over {OLD}" in tags["gate_reason"]
     assert "worse by more than 1 standard error" in tags["gate_reason"]
@@ -346,13 +354,13 @@ def test_daily_predictions_run_with_the_database_unreachable(tmp_path, monkeypat
     precompute = _script("precompute_predictions")
     asked = []
     model = SimpleNamespace(
-        feature_columns=["home_elo", "away_elo"], linear=None, rho={},
+        feature_columns=["home_elo", "away_elo"], linear=None, european=None, rho={},
         predict=lambda rows: (np.array([1.6]), np.array([1.1])),
         predict_one_x_two=lambda rows: np.array([[0.5, 0.25, 0.25]]),
     )
     monkeypatch.setattr(precompute.GoalModel, "load", lambda path: asked.append(path) or model)
     monkeypatch.setattr(precompute.pipeline, "assemble", lambda fixtures: SimpleNamespace(
-        history=row, upcoming=row, results_through=day))
+        history=row, upcoming=row, european_upcoming=row, results_through=day))
     monkeypatch.setattr(precompute.explain, "explanations_frame",
                         lambda model, rows, ids: pd.DataFrame({"fixture_id": ids}))
     monkeypatch.setattr("sys.argv", ["precompute_predictions.py"])

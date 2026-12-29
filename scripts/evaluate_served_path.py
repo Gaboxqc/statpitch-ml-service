@@ -6,7 +6,8 @@ The API has two ways to produce goal rates without the full model: a fixed formu
 on the Club Elo difference, and the rating regression in
 `models/snapshot.RatingSnapshot`. This scores both on the same matches, by kind of
 competition. `Predictor.predict` uses the regression for leagues only, and this is
-the measurement behind that (MODEL_CARD §14).
+the measurement behind that (MODEL_CARD §14). UEFA matches have a third answer, the
+one that is served: `models.european`, reported as `european_model`.
 
 The regression is fitted on seasons before the ones scored. Rest and congestion are
 zeroed because a hypothetical match has neither. Only matches with a Club Elo
@@ -22,9 +23,10 @@ import logging
 import numpy as np
 import pandas as pd
 
-from statpitch import decision_config, taxonomy
+from statpitch import decision_config, paths, taxonomy
 from statpitch.features import pipeline
-from statpitch.models import elo_rates, training
+from statpitch.models import elo_rates, european, training
+from statpitch.models import entrant_prior as ep
 from statpitch.models.entrant_prior import ELO_SCALE
 from statpitch.models.rating_glm import RatingGLM
 from statpitch.serving import predictor as serving
@@ -44,7 +46,8 @@ def main() -> int:
     argparse.ArgumentParser(description=__doc__).parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    frame = pipeline.training_frame()
+    built = pipeline.assemble()
+    frame = built.history
     training.assert_holdout_untouched(
         list(SCORED), decision_config.config().benchmark.model_holdout_season
     )
@@ -76,12 +79,19 @@ def main() -> int:
     losses = pd.DataFrame(
         {"rating_model": _losses(learned, scored), "elo_formula": _losses(formula, scored)}
     )
+    unrated_elo = ep.pooled_elo_from_file(paths.data_root() / "entrant_prior.json")
+    if unrated_elo is None:
+        log.error("no entrant_prior.json; unrated clubs in UEFA matches have no level")
+        return 1
+    uefa = european.walk_forward(built.european, list(SCORED), unrated_elo)
+    served = uefa.set_index("match_id")[european.FITTED]
+    losses["european_model"] = served.reindex(scored["match_id"]).to_numpy()
     difference = losses["elo_formula"] - losses["rating_model"]
     out = {}
     for name, rows in losses.groupby(kind):
         gain = difference[rows.index]
         out[name] = {
-            **rows.mean().round(4).to_dict(),
+            **rows.mean().dropna().round(4).to_dict(),
             "gain": round(float(gain.mean()), 4),
             "standard_error": round(float(gain.std() / len(gain) ** 0.5), 4),
             "n": len(rows),

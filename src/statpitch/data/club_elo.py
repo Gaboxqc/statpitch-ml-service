@@ -73,6 +73,7 @@ import numpy as np
 import pandas as pd
 
 from statpitch import paths
+from statpitch.data.elo_steps import broken_steps, is_broken
 from statpitch.data.http import FetchError, PoliteSession
 
 log = logging.getLogger(__name__)
@@ -760,6 +761,23 @@ def build_lookup(
             if position > 0:
                 lookup[(str(club), date)] = float(values[position - 1])
     return lookup
+
+
+def season_start(season: str) -> pd.Timestamp:
+    """The day whose ratings a European season is predicted with."""
+    return pd.Timestamp(f"{season[:4]}-09-01")
+
+
+def season_start_ratings(
+    table: pd.DataFrame, pairs: list[tuple[str, pd.Timestamp]]
+) -> dict[tuple[str, pd.Timestamp], float]:
+    """`build_lookup` without the ratings that `broken_steps` found."""
+    steps = broken_steps(table)
+    return {
+        (club, on): elo
+        for (club, on), elo in build_lookup(table, pairs).items()
+        if not is_broken(steps, club, on)
+    }
 
 
 def build_elo_table(

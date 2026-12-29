@@ -178,7 +178,12 @@ def build(
     )
     if not cups.empty:
         others = [f for f in sources if not f.empty]
-        listed = pd.concat(others, ignore_index=True) if others else pd.DataFrame()
+        # Only the source each league is kept from. A league can come from two, and
+        # the dropped one's names ("Fenerbahce", "Fenerbahçe") aren't on the site.
+        listed = (
+            _one_source_per_competition(pd.concat(others, ignore_index=True))
+            if others else pd.DataFrame()
+        )
         sources.append(_use_league_names(cups, listed, previous, ClubIndex.load()))
 
     populated = [f for f in sources if not f.empty]

@@ -35,8 +35,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/ggml-org/llama.cpp/releases/tags/b13760 \
-            -q '.assets[] | select(.name == "llama-b13760-bin-ubuntu-x64.tar.gz") | "LLAMA \(.name) \(.digest) \(.size)"'
+          gh api "repos/ggml-org/llama.cpp/releases/tags/b13760" \
+            -q '.assets[] | select(.name | test("x64")) | "ASSET \(.name) \(.digest)"'
+          gh api "repos/ggml-org/llama.cpp/releases?per_page=6" -q '.[] | "RELEASE \(.tag_name) \(.assets | length)"'
           curl -sSfL "https://huggingface.co/api/models/${{ matrix.repo }}?blobs=true" -o info.json
           jq -r '"MODEL \(.id) revision \(.sha) licence \(.cardData.license) gated \(.gated)"' info.json
           jq -r --arg f "${{ matrix.file }}" '.siblings[] | select(.rfilename == $f) | "FILE \(.rfilename) \(.size) \(.lfs.sha256)"' info.json

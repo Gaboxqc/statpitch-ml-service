@@ -80,6 +80,7 @@ def problems(text: str, facts: MatchFacts) -> list[str]:
         found.append("gives no chances")
     # The clubs are stand-ins by now, so the full stop of "1. FC Köln" is gone.
     for sentence in re.split(r"[.;]", marked):
+        found += _uncheckable(sentence)
         found += _wrong_chances(sentence, facts)
         found += _wrong_favourite(sentence, facts)
         found += _wrong_reasons(sentence, facts)
@@ -117,17 +118,29 @@ def _unknown(marked: str) -> list[str]:
     return [word for word in re.findall(r"[^\s.,;:]+", rest) if word not in ALLOWED]
 
 
+def _uncheckable(sentence: str) -> list[str]:
+    """Allowed words alone can still mislead: "the model sees only a draw"."""
+    if not sentence.strip() or _PERCENT.search(sentence):
+        return []
+    if re.search(r"\b(?:draw|chances?)\b", sentence):
+        return ["speaks of a chance without its number"]
+    if "favourite" in sentence or re.search(_REASON, sentence):
+        return []
+    return ["a sentence without a chance, favourite or reason"]
+
+
 def _wrong_chances(sentence: str, facts: MatchFacts) -> list[str]:
-    """Percentages that aren't the chance of the club or draw they stand with."""
+    """Percentages that aren't the chance of the clubs or draw they stand with."""
     chances = _chances(facts)
     found, start = [], 0
     for percent in _PERCENT.finditer(sentence):
         after = _BELONGS_TO_NEXT.match(sentence, percent.end())
+        # Everyone named since the last percentage, for "both have a 38% chance".
         before = re.findall(rf"{_CLUB}|\bdraw\b", sentence[start:percent.start()])
-        whose = after[1] if after else before[-1] if before else None
-        if whose is None or chances[whose] != int(percent[1]):
+        whose = [after[1]] if after else before
+        if not whose or any(chances[w] != int(percent[1]) for w in whose):
             found.append(f"wrong chance: {percent[0]}")
-        start = percent.end()
+        start = after.end() if after else percent.end()
     return found
 
 

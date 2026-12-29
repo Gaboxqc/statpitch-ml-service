@@ -1,5 +1,8 @@
 """Cup matches and results from ESPN's scoreboard (decision 006).
 
+The leagues' results come from football-data.co.uk. For them ESPN only says which
+matches are over, so that the health check can tell when a result is missing.
+
 It is free and needs no key, but it is undocumented, so nothing in a reply is
 trusted. A match that can't be read completely is left out and named in
 `Reading.left_out`; a reply that isn't a scoreboard at all raises `EspnError`,
@@ -37,6 +40,18 @@ LEAGUES: dict[str, str] = {
     "GER.DFB_POKAL": "ger.dfb_pokal",
 }
 
+#: The leagues. Read by `finished` only; their matches and results come from elsewhere.
+RESULTS_CHECK: dict[str, str] = {
+    "ENG.PL": "eng.1",
+    "ESP.LALIGA": "esp.1",
+    "GER.BUNDESLIGA": "ger.1",
+    "ITA.SERIEA": "ita.1",
+    "FRA.LIGUE1": "fra.1",
+    "POR.PRIMEIRA": "por.1",
+    "NED.EREDIVISIE": "ned.1",
+    "TUR.SUPERLIG": "tur.1",
+}
+
 #: ESPN's round -> ours. A round that isn't here would silently get the wrong
 #: format, so its matches are left out.
 STAGES: dict[str, str] = {
@@ -55,6 +70,8 @@ FULL_TIME = "STATUS_FULL_TIME"
 EXTRA_TIME = "STATUS_FINAL_AET"
 PENALTIES = "STATUS_FINAL_PEN"
 FINISHED = (FULL_TIME, EXTRA_TIME, PENALTIES)
+#: Called off. Left out like any unusable match, but nothing is wrong with it.
+OFF = ("STATUS_POSTPONED", "STATUS_CANCELED")
 
 _GOAL_COLUMNS = (
     "home_goals", "away_goals", "home_goals_aet", "away_goals_aet",
@@ -122,21 +139,48 @@ def months(first: date, last: date) -> list[str]:
 
 def fetch_month(competition_id: str, month: str, session: PoliteSession) -> list[dict]:
     """The matches of one month (`YYYYMM`)."""
-    league = LEAGUES[competition_id]
+    return _fetch(competition_id, LEAGUES[competition_id], month, session)
+
+
+def finished(competition_id: str, season: int, session: PoliteSession) -> list[pd.Timestamp]:
+    """The kickoff of every finished match of a league season, in UTC.
+
+    Only the count matters, so no club name is read. Play-offs for a European
+    place are left out: they aren't league matches, and our results lack them.
+    """
+    kickoffs = {}
+    for year in (season, season + 1):
+        for event in _fetch(competition_id, RESULTS_CHECK[competition_id], str(year), session):
+            try:
+                if (
+                    int(event["season"]["year"]) == season
+                    and "playoff" not in event["season"]["slug"]
+                    and event["status"]["type"]["name"] in FINISHED
+                ):
+                    kickoffs[str(event["id"])] = pd.Timestamp(event["date"]).tz_convert("UTC")
+            except (KeyError, TypeError, ValueError) as exc:
+                raise EspnError(
+                    f"{competition_id} {year}: a match not in the expected shape ({exc!r})"
+                ) from exc
+    return sorted(kickoffs.values())
+
+
+def _fetch(competition_id: str, league: str, dates: str, session: PoliteSession) -> list[dict]:
+    """The matches of one month (`YYYYMM`) or one year (`YYYY`)."""
     # Never cached: a stale copy would pass for a fresh answer.
     body = session.get_bytes(
-        f"{BASE_URL}/{league}/scoreboard?dates={month}&limit={LIMIT}", cache=False
+        f"{BASE_URL}/{league}/scoreboard?dates={dates}&limit={LIMIT}", cache=False
     )
     try:
         reply = json.loads(body)
         events = reply["events"]
         leagues = [entry["slug"] for entry in reply["leagues"]]
     except (ValueError, KeyError, TypeError) as exc:
-        raise EspnError(f"{competition_id} {month}: not a scoreboard ({exc!r})") from exc
+        raise EspnError(f"{competition_id} {dates}: not a scoreboard ({exc!r})") from exc
     if leagues != [league] or not isinstance(events, list):
-        raise EspnError(f"{competition_id} {month}: a scoreboard of {leagues}, not {league}")
+        raise EspnError(f"{competition_id} {dates}: a scoreboard of {leagues}, not {league}")
     if len(events) >= LIMIT:
-        raise EspnError(f"{competition_id} {month}: {len(events)} matches, so it may be cut off")
+        raise EspnError(f"{competition_id} {dates}: {len(events)} matches, so it may be cut off")
     return events
 
 

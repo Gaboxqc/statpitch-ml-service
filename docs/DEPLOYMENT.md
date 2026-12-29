@@ -50,6 +50,7 @@ python -m statpitch.ops.jobs settle_ledger
 | [`settle-ledger.yml`](../.github/workflows/settle-ledger.yml) | `0 4 * * *` | `data/bet_ledger.jsonl` |
 | [`flag-card.yml`](../.github/workflows/flag-card.yml) | after `capture-odds.yml` | `data/bet_ledger.jsonl` |
 | [`ci.yml`](../.github/workflows/ci.yml) | on push / PR | nothing |
+| [`health-check.yml`](../.github/workflows/health-check.yml) | after a failed job, and `20 14 * * *` | GitHub issues |
 
 Settlement runs before flagging so a day's results land before that day's card is
 built.
@@ -95,6 +96,25 @@ later run can tell the work happened. Queueing is slower and correct. Pushes
 rebase and retry rather than forcing, because the ledger's whole value is that
 earlier entries are never rewritten. `check_append_only.py` enforces that before
 each commit and in CI: a line may gain its result once, and nothing else.
+
+### When something breaks
+
+The health check opens a GitHub issue that says what is wrong, what it leads to and
+what to do ([decision 010](../decisions/010-alerts.md)). The issue is updated while the
+problem lasts and closes itself. Closing it by hand doesn't silence it: the next check
+opens a new one.
+
+It notices missing results, an unreadable ESPN, cup matches left out, jobs that failed,
+stopped or were switched off (the website's daily update in gabox-api included), a
+missing or refused key, low odds credits, a silent odds timer, and MLflow being down or
+naming another live model.
+
+- **To see it work:** Actions, *Health check*, *Run workflow*, and tick the box. It plants
+  three problems, whose issues start with "[Test]". A normal run closes them.
+- **On your computer:** `python scripts/check_health.py --dry-run` touches no issue.
+- **A new workflow** must be added to `JOBS` in `ops/health.py` and to the list in
+  `health-check.yml`. A test fails until it is.
+- **If the health check itself breaks,** only GitHub's own e-mail says so.
 
 ### Two operational facts worth knowing
 

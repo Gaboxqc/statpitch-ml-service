@@ -84,6 +84,8 @@ src/statpitch/
     app.py             FastAPI; refusals carry the measurement behind them
   ops/
     jobs.py            Results, fixtures, flagging, settlement; idempotent
+    health.py          What is broken: results, jobs, keys, the odds timer, MLflow
+    alerts.py          One GitHub issue per problem; closes when it is gone
 data/
   competitions.json    16 competitions, incl. the odds_coverage gate
   decision_config.json Experimental: the Pinnacle rule, and what it does not claim

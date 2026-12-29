@@ -59,6 +59,14 @@ It does NOT make this script redundant for the leagues it covers, and the reason
 is Pinnacle. It is the reference MODEL_CARD §5's finding is defined on and the
 free feed does not carry it, so dropping a league here because the free source
 priced it would silently disable the only tier with measurement behind it.
+
+When it fails
+=============
+
+It exits 1 when requests failed and not one price was bought, for example because
+the key was refused. That used to pass for a day without matches. When only some
+competitions fail, the prices of the others are saved and it exits 0, because the
+day's picks are recorded only after a capture that worked.
 """
 
 from __future__ import annotations
@@ -124,8 +132,11 @@ def main() -> int:
     # nothing.
     with_events: list[str] = []
     too_far: dict[str, str] = {}
+    failed: list[str] = []
     for competition_id in wanted:
         events = odds_api.fetch_events(competition_id, budget=budget)
+        if events is None:
+            failed.append(competition_id)
         if not events:
             continue
         if args.horizon_days >= 0 and not odds_api.worth_a_credit(
@@ -149,7 +160,11 @@ def main() -> int:
         "%d/%d competition(s) are within the horizon (asking cost nothing): %s",
         len(with_events), len(wanted), ", ".join(with_events) or "none",
     )
+    if failed:
+        log.error("could not read kickoff times for %s", ", ".join(failed))
     if not with_events:
+        if failed:
+            return 1
         log.info("nothing playing soon anywhere; no credits spent")
         return 0
 
@@ -159,6 +174,11 @@ def main() -> int:
         markets = tuple(args.markets) if args.markets else odds_api.DAILY_MARKETS
         plan[competition_id] = list(markets)
         payload = odds_api.fetch_odds(competition_id, markets=markets, budget=budget)
+        if payload is None and not budget.exhausted:
+            # Stopping at the reserve is a decision, not a failure, and the health
+            # check reports low credits by itself.
+            failed.append(competition_id)
+            log.error("could not buy prices for %s", competition_id)
         if not payload:
             continue
         frame = odds_api.parse_odds(payload, competition_id, cid=cid)
@@ -176,7 +196,7 @@ def main() -> int:
 
     if not frames:
         log.warning("no prices returned; nothing to write")
-        return 0
+        return 1 if failed else 0
 
     priced = pd.concat(frames, ignore_index=True)
 

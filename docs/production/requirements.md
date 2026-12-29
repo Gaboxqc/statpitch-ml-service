@@ -67,7 +67,7 @@ There are no paying customers in this version.
 
 A GitHub issue opens automatically when:
 
-- [ ] results are more than 3 days older than the last finished match;
+- [ ] a league match finished more than 3 days ago and its result is missing;
 - [ ] a model input is emptier in live data than in training;
 - [ ] a scheduled job fails, or a required key is missing;
 - [ ] live accuracy against the closing odds gets worse by more than chance explains.
@@ -75,6 +75,7 @@ A GitHub issue opens automatically when:
 Also:
 
 - [ ] A repeated problem updates its open issue instead of opening another.
+- [ ] The issue closes itself once the problem is gone.
 - [ ] A test triggers each alert on purpose. No alert changes the live model.
 
 ### R6. Explanations written by an LLM

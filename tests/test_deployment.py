@@ -13,6 +13,7 @@ that fail quietly rather than loudly:
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -21,6 +22,8 @@ from pathlib import Path
 import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
+
+from statpitch.ops import health
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -232,7 +235,7 @@ COMMITTING_WORKFLOWS = [
     "name",
     ["ci.yml", "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml",
      "capture-odds.yml", "refresh-results.yml", "retrain.yml", "closing-odds.yml",
-     "promote-model.yml"],
+     "promote-model.yml", "health-check.yml"],
 )
 def test_every_workflow_pins_a_python_version(name):
     assert 'python-version: "3.11"' in _workflow(name)
@@ -380,6 +383,70 @@ def test_the_match_list_is_never_rebuilt_without_the_odds_key(name):
         s for s in _workflow(name).split("      - name: ") if "ops.jobs refresh_fixtures" in s
     )
     assert "STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}" in step
+
+
+def test_a_failed_odds_purchase_keeps_the_free_prices_and_still_turns_the_job_red():
+    """It showed green, so a refused key would have looked like days without picks."""
+    text = _workflow("capture-odds.yml")
+    step = text.split("- name: Capture prices from The Odds API")[1].split("- name:")[0]
+    assert "id: paid\n" in step and "continue-on-error: true" in step
+    last = text.split("- name: ")[-1]
+    assert "if: steps.paid.outcome == 'failure'" in last and "exit 1" in last
+    assert "git commit -m" not in last
+
+
+# --- the health check -----------------------------------------------------------
+
+def _other_workflows() -> dict[str, str]:
+    """File name to text, of every workflow the health check has to watch."""
+    return {
+        p.name: p.read_text(encoding="utf-8")
+        for p in WORKFLOWS.glob("*.y*ml") if p.name != "health-check.yml"
+    }
+
+
+def test_every_workflow_is_watched():
+    """Found by the files, so a new job can't be forgotten."""
+    names = {f: re.search(r"^name: (.+)$", t, re.M).group(1) for f, t in _other_workflows().items()}
+    assert {j.file: j.name for j in health.JOBS if j.repo == health.ML_REPO} == names
+    block = _workflow("health-check.yml").split("    types: [completed]")[0]
+    assert set(re.findall(r"^      - (.+)$", block, re.M)) == set(names.values())
+
+
+def test_every_scheduled_job_has_a_limit_that_fits_its_schedule():
+    texts = _other_workflows()
+    for job in health.JOBS:
+        if job.repo != health.ML_REPO:
+            continue
+        cron = re.search(r'cron: "(.+?)"', texts[job.file])
+        if cron is None:
+            # Flag card has no schedule of its own: it follows a daily job.
+            assert job.every == (health.DAILY if job.file == "flag-card.yml" else None)
+            continue
+        _, _, day, _, weekday = cron.group(1).split()
+        expected = (
+            health.WEEKLY if weekday != "*" else health.MONTHLY if day != "*" else health.DAILY
+        )
+        assert job.every == expected, job.file
+
+
+def test_the_health_check_can_write_issues_and_nothing_else():
+    text = _workflow("health-check.yml")
+    assert re.findall(r"^  (\w[\w-]*): (read|write)$", text, re.M) == [
+        ("contents", "read"), ("actions", "read"), ("issues", "write"),
+    ]
+    assert "persist-credentials: false" in text and "git push" not in text
+
+
+def test_the_health_check_never_runs_twice_at_once_and_reads_the_newest_data():
+    text = _workflow("health-check.yml")
+    assert "group: health\n  cancel-in-progress: false" in text
+    assert "ref: main" in text
+
+
+def test_the_health_check_starts_after_a_failure_not_after_every_job():
+    listed = re.search(r"fromJSON\('(\[.+?\])'\)", _workflow("health-check.yml")).group(1)
+    assert tuple(json.loads(listed)) == health.FAILED
 
 
 def test_ci_runs_after_every_workflow_that_pushes():
@@ -625,14 +692,16 @@ def test_the_rating_snapshot_is_committed_with_the_predictions(name):
     assert "rating_snapshot.json" in text
 
 
-def test_only_the_jobs_that_change_models_receive_the_mlflow_secret():
+def test_only_the_model_jobs_and_the_health_check_receive_the_mlflow_secret():
     """It gives full access to the database, so no other step or job gets it.
-    The daily predictions least of all: they must run with MLflow down."""
+    The daily predictions least of all: they must run with MLflow down.
+    The health check needs it to compare the live model with `live.json`
+    (decision 001)."""
     uses = {
         path.name: text.count("secrets.MLFLOW_TRACKING_URI")
         for path in WORKFLOWS.glob("*.yml")
         if "MLFLOW" in (text := path.read_text(encoding="utf-8"))
     }
-    assert uses == {"retrain.yml": 2, "promote-model.yml": 2}
+    assert uses == {"retrain.yml": 2, "promote-model.yml": 2, "health-check.yml": 1}
     step = _workflow("retrain.yml").split("- name: Train and gate")[1].split("- name:")[0]
     assert "secrets.MLFLOW_TRACKING_URI" in step

@@ -115,7 +115,7 @@ Also:
 | Risk | Why it matters |
 |---|---|
 | **Time** | All of this is more than three weeks of work if each step waits for review. Order: R1, R2, R4 with R3, R5, R6, R7. The last items slip first. The CI checks in R7 come early, with project setup. |
-| **Proof is slow** | About 1,700 picks are needed to confirm a 0.5% advantage. That is roughly one season even when every pick is recorded. |
+| **Proof is slow** | About 1,000 picks are needed to confirm a 0.5% advantage (measured in task 16; the first estimate was 1,700). That is about three months even when every pick is recorded. |
 | **Free odds limit** | The Odds API gives 500 credits a month. More competitions use more credits, so the design must budget them. |
 | **Data licences** | Some free sources may not allow paid use. This must be settled before anyone is charged. |
 | **MLflow hosting** | DagsHub closed new sign-ups on 2026-12-24. Free plans can change, so the records must be exportable and the host replaceable. |

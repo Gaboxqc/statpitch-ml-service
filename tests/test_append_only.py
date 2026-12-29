@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 from pathlib import Path
 
@@ -133,3 +134,44 @@ def test_a_checkout_without_history_is_an_error_not_a_pass(repo, tmp_path_factor
     )
     with pytest.raises(SystemExit, match="no history"):
         check.main(["--repo", str(clone)])
+
+
+# --- the bet ledger -----------------------------------------------------------
+
+LEDGER = "data/bet_ledger.jsonl"
+PICK = {"fixture_id": "a", "odds_taken": 2.0, "result": None, "profit": None}
+OLD = json.dumps(PICK)
+DONE = json.dumps({**PICK, "result": "won", "profit": 0.0, "evidence": "legacy", "shown": None})
+NEW = json.dumps({**PICK, "fixture_id": "b", "evidence": "proven", "shown": True})
+
+
+def test_picks_can_be_added_and_settled(repo):
+    repo.commit(f"{OLD}\n", LEDGER)
+    repo.write(f"{DONE}\n{NEW}\n", LEDGER)
+    assert repo.run("--uncommitted") == 0
+    repo.commit(f"{DONE}\n{NEW}\n", LEDGER)
+    assert repo.run() == 0
+
+
+@pytest.mark.parametrize("line", [
+    json.dumps({**PICK, "odds_taken": 2.5}),
+    json.dumps({**json.loads(DONE), "odds_taken": 2.5}),
+    json.dumps({**json.loads(DONE), "evidence": "proven"}),
+    json.dumps({**PICK, "evidence": "legacy"}),
+    NEW,
+], ids=["price", "price while settling", "a better label", "label alone", "another pick"])
+def test_a_recorded_pick_cannot_be_edited(repo, line):
+    repo.commit(f"{OLD}\n", LEDGER)
+    repo.write(f"{line}\n", LEDGER)
+    assert repo.run("--uncommitted") == 1
+    repo.commit(f"{line}\n", LEDGER)
+    assert repo.run() == 1
+
+
+@pytest.mark.parametrize("text", [
+    "", None, json.dumps({**json.loads(DONE), "result": "lost"}) + "\n",
+], ids=["row removed", "file removed", "result changed"])
+def test_a_settled_pick_is_final(repo, text):
+    repo.commit(f"{DONE}\n", LEDGER)
+    repo.write(text, LEDGER)
+    assert repo.run("--uncommitted") == 1

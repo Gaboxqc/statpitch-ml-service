@@ -1,8 +1,9 @@
 name: Settle ledger
 
-# 04:00 UTC daily — before flag-card's 06:00 slot, so a day's settlements land
-# before that day's flags. Both share the `ledger` concurrency group, so if this
-# one is running late the flag job queues behind it rather than racing it.
+# 04:00 UTC daily — before capture-odds at 05:00, which starts flag-card, so a day's
+# settlements land before that day's picks. Both share the `ledger` concurrency
+# group, so if this one is running late the flag job queues behind it rather than
+# racing it.
 on:
   schedule:
     - cron: "0 4 * * *"
@@ -32,8 +33,18 @@ jobs:
           pip install -r requirements.txt
           pip install -e . --no-deps
 
-      # Only a scheduled run has a slot it can be late for; see the note in
-      # flag-card.yml. A dispatched run gets no nominal time and no drift warning.
+      # GitHub exposes the cron expression, not the instant it was meant to fire,
+      # so the slot is reconstructed here. Scheduled workflows are best-effort and
+      # are routinely delayed at peak; the job compares this against its real
+      # start time and says so when the gap is large, rather than stamping a
+      # "Friday" snapshot on something taken hours later.
+      #
+      # Only a SCHEDULED run has a slot it can be late for. A manually dispatched
+      # run is neither early nor late, and deriving one anyway made both jobs
+      # report their slot as hours "in the future" on the first manual run —
+      # a warning that was correct about the arithmetic and meaningless about the
+      # run. Noise like that trains a reader to skip the warning on the scheduled
+      # path, which is the one it exists for.
       - name: Derive nominal slot
         id: slot
         if: github.event_name == 'schedule'
@@ -56,6 +67,7 @@ jobs:
             echo "ledger unchanged; nothing to commit"
             exit 0
           fi
+          python scripts/check_append_only.py --uncommitted
           git add data/bet_ledger.jsonl
           git commit -m "settle_ledger: $(date -u +%Y-%m-%d)"
           for attempt in 1 2 3; do

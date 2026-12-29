@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from statpitch.data import performance as pf
+from statpitch.decision import clv_tracker as clv
 from statpitch.serving import app as serving
 
 OLD, NEW, UNSCORED = "statpitch-1", "statpitch-2", "statpitch-3"
@@ -34,6 +35,7 @@ def ask(tmp_path, monkeypatch):
     """Write score lines, start the API on them, and send one request."""
     monkeypatch.setattr(serving.paths, "scores_dir", lambda: tmp_path / "scores")
     monkeypatch.setattr(serving.paths, "saved_predictions_dir", lambda: tmp_path / "saved")
+    monkeypatch.setattr(serving.paths, "bet_ledger_file", lambda: tmp_path / "ledger.jsonl")
 
     def _ask(lines: list[dict] | str, path: str = "/performance", **params):
         for name in ("scores", "saved"):
@@ -174,3 +176,103 @@ def test_reading_scores_needs_none_of_the_download_code():
     probe = "import sys, statpitch.data.performance; print('requests' in sys.modules)"
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"
+
+
+# --- picks ---------------------------------------------------------------------
+
+def pick(
+    fixture, gain: float | None = 0.02, evidence="proven", won=True, odds=3.0,
+    competition="ENG.PL",
+):
+    """One pick at a fair 50%. `gain` None means it isn't settled yet."""
+    entry = clv.flag(
+        fixture_id=fixture, competition_id=competition, selection="1x2_home",
+        market_family="1x2", odds_taken=odds, price_source=clv.PriceSource.BEST,
+        p_model=0.5, q_fair=0.5, grade="C", stake_fraction=0.0, kelly_lambda=0.25,
+        w=0.0, config_version="test", evidence=clv.Evidence(evidence), shown=False,
+    )
+    if gain is not None:
+        clv.settle(
+            entry, odds_closing=2.0, closing_price_source=clv.PriceSource.BEST,
+            result=clv.Result.WON if won else clv.Result.LOST,
+            q_fair_closing=0.5 * (1 + gain),
+        )
+    return entry
+
+
+def test_a_gain_worked_out_by_hand():
+    """Gains of 4%, 1% and 1% on three matches: 2% on average, and a standard
+    error of 1%, so a margin of 2%. One win at 3.00 and two losses return 0."""
+    total = pf.pick_totals([
+        pick("a", 0.04), pick("b", 0.01, won=False), pick("c", 0.01, won=False),
+        pick("d", None),
+    ])
+    assert total == {
+        "picks": 4, "settled": 3, "average_gain": 0.02, "gain_margin": 0.02,
+        "profit_units": 0.0, "average_return": 0.0, "minimum_reached": False,
+    }
+
+
+def test_two_picks_on_one_match_are_not_independent():
+    """Two copies of each match say no more than one, so the margin must not shrink."""
+    gains = {"a": 0.04, "b": 0.01, "c": 0.01}
+    single = pf.pick_totals([pick(f, g) for f, g in gains.items()])
+    double = pf.pick_totals([pick(f, g) for f, g in gains.items() for _ in range(2)])
+    assert double["gain_margin"] == single["gain_margin"]
+    assert pf.pick_totals([pick("a"), pick("a")])["gain_margin"] is None
+
+
+def test_too_few_picks_until_1000_are_settled():
+    settled = [pick(str(i)) for i in range(999)]
+    assert not pf.pick_totals([*settled, pick("open", None)])["minimum_reached"]
+    assert pf.pick_totals([*settled, pick("last")])["minimum_reached"]
+
+
+def test_the_two_labels_are_never_added_together():
+    with pytest.raises(ValueError, match="must not be added"):
+        pf.pick_totals([pick("a"), pick("b", evidence="experimental")])
+
+
+@pytest.fixture
+def picks(tmp_path):
+    ledger = clv.BetLedger(tmp_path / "ledger.jsonl", read_only=False)
+    for entry in (
+        pick("a", 0.04), pick("b", 0.02, competition="ESP.LALIGA"),
+        pick("c", -0.05, "experimental", competition="POR.PRIMEIRA"),
+        pick("d", 0.90, "legacy"),
+    ):
+        ledger.append(entry)
+
+
+def test_the_route_reports_each_label_and_no_sum(ask, picks):
+    body = ask([]).json()["picks"]
+    assert set(body) == {"minimum_picks", "proven", "experimental", "by_competition"}
+    assert (body["proven"]["picks"], body["proven"]["average_gain"]) == (2, 0.03)
+    assert (body["experimental"]["picks"], body["experimental"]["average_gain"]) == (1, -0.05)
+    assert [(r["competition_id"], r["evidence"], r["picks"]) for r in body["by_competition"]] == [
+        ("ENG.PL", "proven", 1), ("ESP.LALIGA", "proven", 1),
+        ("POR.PRIMEIRA", "experimental", 1),
+    ]
+
+
+def test_pick_filters(ask, picks):
+    body = ask([], competition_id="ESP.LALIGA").json()["picks"]
+    assert (body["proven"]["picks"], body["experimental"]["picks"]) == (1, 0)
+    assert ask([], model_version=OLD).json()["picks"] is None
+
+
+def test_no_picks_is_zero_and_no_marks(ask):
+    assert ask([]).json()["picks"]["proven"] == {
+        "picks": 0, "settled": 0, "average_gain": None, "gain_margin": None,
+        "profit_units": None, "average_return": None, "minimum_reached": False,
+    }
+
+
+def test_a_damaged_ledger_is_an_error_and_not_zero_picks(ask, tmp_path):
+    (tmp_path / "ledger.jsonl").write_text("{broken\n", encoding="utf-8")
+    assert ask([]).status_code == 503
+
+
+def test_the_clv_report_counts_only_proven_picks(ask, picks):
+    body = ask([], "/clv/report").json()
+    assert (body["n"], body["mean_clv"]) == (2, 0.03)

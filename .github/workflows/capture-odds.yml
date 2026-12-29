@@ -18,10 +18,9 @@ name: Capture odds
 # near a kickoff, and a bet flagged on Saturday would have been priced five days
 # stale.
 #
-# 05:00 puts a pre-kickoff price on every fixture that day before flag-card.yml
-# runs at 06:00. The closing half of the pair comes from the archive, published
-# by the same source once the match is played, which is what keeps CLV
-# same-source — `clv_tracker` refuses the comparison otherwise.
+# 05:00 puts a pre-kickoff price on the day's fixtures, and flag-card.yml records
+# the picks as soon as this job is done. The closing half of the pair comes from
+# football-data.co.uk's archive once the match is played.
 on:
   schedule:
     - cron: "0 5 * * *"
@@ -89,7 +88,7 @@ jobs:
         run: python scripts/collect_odds_api.py
 
       # Immediately after, so the card reflects the prices just captured rather
-      # than last week's. flag-card.yml reads this at 06:00.
+      # than last week's. flag-card.yml reads this next.
       - name: Rebuild the card
         run: python scripts/build_card.py
 

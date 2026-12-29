@@ -38,7 +38,7 @@ jobs:
           pip install -r requirements.txt
           pip install -e . --no-deps
 
-      # See flag-card.yml for why only a scheduled run gets a nominal slot.
+      # See settle-ledger.yml for why only a scheduled run gets a nominal slot.
       - name: Derive nominal slot
         id: slot
         if: github.event_name == 'schedule'

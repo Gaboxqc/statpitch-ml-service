@@ -48,7 +48,7 @@ jobs:
       # the published asset instead (Roadmap 10.1); retraining is retrain.yml, on
       # its own schedule, because it is a different question.
 
-      # See flag-card.yml for why the slot is reconstructed here, and why only a
+      # See settle-ledger.yml for why the slot is reconstructed here, and why only a
       # scheduled run gets one.
       - name: Derive nominal slot
         id: slot

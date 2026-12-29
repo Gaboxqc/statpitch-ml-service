@@ -114,7 +114,10 @@ def flag_card(
     ledger_path: Path | None = None,
     config=None,
 ) -> JobResult:
-    """Flag today's graded recommendations into the ledger (FR-25, FR-29).
+    """Record every pick of today and tomorrow in the ledger (FR-25, FR-29).
+
+    Every pick, not only the ones shown: a record of the best three a day would
+    take years to prove anything, and would hide what the rule does as a whole.
 
     Reads the card `scripts/build_card.py` produced. With the decision config
     unfitted this flags nothing, and that is the correct behaviour rather than a
@@ -149,11 +152,9 @@ def flag_card(
         log.info("flag_card: nothing flagged (%s)", result.reason)
         return result
 
-    # Beyond this point the config is fitted, which is a state this project has
-    # never reached. The duplicate guard is written now rather than later because
-    # it is unrecoverable after the fact: an append-only ledger cannot un-append.
+    # The duplicate guard matters because an append-only ledger can't un-append.
     ledger = clv.BetLedger(ledger_path or paths.bet_ledger_file())
-    already = _flagged_keys(ledger, on=ran_at.date())
+    already = _flagged_keys(ledger)
 
     card_path = paths.card_file()
     if not card_path.exists():
@@ -165,19 +166,26 @@ def flag_card(
         return result
 
     card = pd.read_parquet(card_path)
-    today = ran_at.date()
-    if not card.empty:
-        card = card[card["date"].dt.date == today]
-    staked = (
-        card[card["stake_fraction"] > 0.0] if not card.empty else card
-    )
+    picks = card[card["evidence"].notna()] if "evidence" in card else card.iloc[0:0]
+    # Tomorrow's too: about one match in seven starts before this job does.
+    end = pd.Timestamp(ran_at).tz_convert(None).normalize() + pd.Timedelta(days=2)
+    picks = picks[picks["kickoff_utc"].isna() | (picks["kickoff_utc"] < end)]
 
-    flagged = 0
-    skipped = 0
-    for record in staked.to_dict("records"):
+    counts = {
+        "considered": len(picks), "flagged": 0, "shown": 0,
+        "skipped_duplicate": 0, "skipped_started": 0, "skipped_old_price": 0,
+    }
+    for record in picks.to_dict("records"):
         key = (str(record["fixture_id"]), str(record["selection_key"]))
+        kickoff = record["kickoff_utc"]
         if key in already:
-            skipped += 1
+            counts["skipped_duplicate"] += 1
+            continue
+        if pd.isna(kickoff) or kickoff.tz_localize(UTC) <= ran_at:
+            counts["skipped_started"] += 1
+            continue
+        if ran_at - _captured_at(record["capture_id"]) > MAX_PRICE_AGE:
+            counts["skipped_old_price"] += 1
             continue
         ledger.append(
             clv.flag(
@@ -198,40 +206,45 @@ def flag_card(
                 kelly_lambda=config.staking.kelly_lambda,
                 w=float(config.w or 0.0),
                 config_version=config.config_version,
+                evidence=clv.Evidence(record["evidence"]),
+                shown=bool(record["shown"]),
                 now=ran_at,
             )
         )
         already.add(key)
-        flagged += 1
+        counts["flagged"] += 1
+        counts["shown"] += bool(record["shown"])
 
-    result.counts = {
-        "considered": int(len(card)),
-        "flagged": flagged,
-        "skipped_duplicate": skipped,
-    }
-    if flagged == 0:
+    result.counts = counts
+    if counts["skipped_old_price"]:
+        result.warnings.append(
+            f"{counts['skipped_old_price']} pick(s) not recorded: their price is older "
+            f"than {MAX_PRICE_AGE}, so nobody could take it now. Did the capture fail?"
+        )
+    if counts["flagged"] == 0:
         result.reason = (
-            f"{len(card)} selection(s) on today's card, none sized above zero — "
-            "nothing to flag."
+            f"{len(card)} selection(s) on the card and no new pick for today or "
+            "tomorrow, so nothing to flag."
         )
     return result
 
 
-def _flagged_keys(ledger: clv.BetLedger, *, on) -> set[tuple[str, str]]:
-    """(fixture, selection) pairs already flagged on a given date.
+#: The job runs right after a capture. An older price means that capture failed.
+MAX_PRICE_AGE = timedelta(hours=6)
 
-    The guard against a re-run doubling the book. Keyed on the flag date rather
-    than the whole ledger so that a genuine re-flag on a later day still works.
+
+def _captured_at(capture_id: str) -> datetime:
+    """`20261228T1353Z`, with a suffix when two sources were read in one minute."""
+    return datetime.strptime(capture_id[:14], "%Y%m%dT%H%MZ").replace(tzinfo=UTC)
+
+
+def _flagged_keys(ledger: clv.BetLedger) -> set[tuple[str, str]]:
+    """Every (fixture, selection) ever recorded.
+
+    A pick is recorded once, at its first price. Its match is looked at on two
+    days, so a guard that forgot yesterday would count the same pick twice.
     """
-    keys = set()
-    for entry in ledger.entries:
-        try:
-            flagged_on = datetime.fromisoformat(entry.ts_flagged).date()
-        except ValueError:
-            continue
-        if flagged_on == on:
-            keys.add((entry.fixture_id, entry.selection))
-    return keys
+    return {(entry.fixture_id, entry.selection) for entry in ledger.entries}
 
 
 # --- settle_ledger ------------------------------------------------------------

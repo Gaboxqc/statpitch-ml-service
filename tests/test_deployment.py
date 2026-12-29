@@ -256,7 +256,7 @@ def test_ledger_workflows_share_one_concurrency_group(name):
     assert re.search(r"concurrency:\s*\n\s*group: ledger", _workflow(name))
 
 
-@pytest.mark.parametrize("name", ["flag-card.yml", "settle-ledger.yml"])
+@pytest.mark.parametrize("name", ["settle-ledger.yml"])
 def test_the_cron_hour_matches_the_slot_the_job_is_told_about(name):
     """The one duplicated value in these files.
 
@@ -271,7 +271,7 @@ def test_the_cron_hour_matches_the_slot_the_job_is_told_about(name):
     assert cron_hour == slot_hour
 
 
-@pytest.mark.parametrize("name", ["flag-card.yml", "settle-ledger.yml"])
+@pytest.mark.parametrize("name", ["settle-ledger.yml"])
 def test_only_a_scheduled_run_is_given_a_nominal_slot(name):
     """A dispatched run is neither early nor late.
 
@@ -284,7 +284,7 @@ def test_only_a_scheduled_run_is_given_a_nominal_slot(name):
     assert "if: github.event_name == 'schedule'" in _workflow(name)
 
 
-@pytest.mark.parametrize("name", ["flag-card.yml", "settle-ledger.yml"])
+@pytest.mark.parametrize("name", ["settle-ledger.yml"])
 def test_the_slot_flag_is_omitted_rather_than_passed_empty(name):
     """Omitted, not empty — a choice rather than a necessity.
 
@@ -301,7 +301,7 @@ def test_the_slot_flag_is_omitted_rather_than_passed_empty(name):
     assert '--scheduled-for "${{ steps.slot.outputs.at }}"' not in text
 
 
-@pytest.mark.parametrize("name", ["flag-card.yml", "settle-ledger.yml"])
+@pytest.mark.parametrize("name", ["settle-ledger.yml"])
 def test_the_slot_reaches_the_shell_through_an_environment_variable(name):
     """Workflow expressions are interpolated before the shell sees them.
 
@@ -321,11 +321,17 @@ def test_a_job_run_without_a_slot_reports_no_drift():
     assert result.warnings == []
 
 
-def test_settlement_is_scheduled_before_flagging():
+def test_settlement_is_scheduled_before_the_capture_that_starts_flagging():
     """A day's results should land before that day's card is built."""
     settle = int(re.search(r'cron: "0 (\d+)', _workflow("settle-ledger.yml")).group(1))
-    flag = int(re.search(r'cron: "0 (\d+)', _workflow("flag-card.yml")).group(1))
-    assert settle < flag
+    capture = int(re.search(r'cron: "0 (\d+)', _workflow("capture-odds.yml")).group(1))
+    assert settle < capture
+
+
+@pytest.mark.parametrize("name", ["flag-card.yml", "settle-ledger.yml"])
+def test_the_ledger_is_checked_before_it_is_committed(name):
+    text = _workflow(name)
+    assert text.index("check_append_only.py --uncommitted") < text.index("git commit")
 
 
 @pytest.mark.parametrize("name", COMMITTING_WORKFLOWS)
@@ -531,11 +537,15 @@ def test_the_odds_capture_runs_daily_not_weekly():
     assert cron.endswith("* * *"), f"not a daily schedule: {cron}"
 
 
-def test_the_capture_lands_before_the_card_is_flagged():
-    """flag-card reads the card this workflow rebuilds."""
-    capture = int(re.search(r'cron: "0 (\d+)', _workflow("capture-odds.yml")).group(1))
-    flag = int(re.search(r'cron: "0 (\d+)', _workflow("flag-card.yml")).group(1))
-    assert capture < flag
+def test_picks_are_recorded_only_after_a_capture_that_worked():
+    """On its own schedule it could run first, and record yesterday's prices."""
+    text = _workflow("flag-card.yml")
+    capture = re.search(r"^name: (.+)$", _workflow("capture-odds.yml"), re.M).group(1)
+    assert f"workflows: [{capture}]" in text
+    assert "github.event.workflow_run.conclusion == 'success'" in text
+    assert "schedule:" not in text
+    # The card that capture just pushed, not the commit this run was started for.
+    assert "ref: main" in text
 
 
 def test_the_capture_rebuilds_the_card_it_just_repriced():

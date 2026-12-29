@@ -60,6 +60,14 @@ class PriceSource(StrEnum):
     SHARP = "sharp"          # a single sharp reference book
 
 
+class Evidence(StrEnum):
+    """How well a pick's rule is supported. Results are never added across these."""
+
+    PROVEN = "proven"              # a competition the rule was measured to work in
+    EXPERIMENTAL = "experimental"  # any other; never staked
+    LEGACY = "legacy"              # recorded before labels existed, and not counted
+
+
 class Result(StrEnum):
     WON = "won"
     LOST = "lost"
@@ -100,6 +108,10 @@ class LedgerEntry:
     w: float
     config_version: str
     p_std: float | None = None
+    #: A row written before labels existed has neither field.
+    evidence: str = str(Evidence.LEGACY)
+    #: Whether it was among the day's picks on the site, or only recorded.
+    shown: bool | None = None
 
     # --- filled by settlement -------------------------------------------
     odds_closing: float | None = None
@@ -112,6 +124,26 @@ class LedgerEntry:
     @property
     def is_settled(self) -> bool:
         return self.result is not None
+
+    @property
+    def gain(self) -> float | None:
+        """How far the fair price moved towards the pick by the close.
+
+        Fair probability at the close over fair probability when picked, minus 1,
+        both from the average price with the bookmaker's cut removed. `clv_pct`
+        compares best prices instead, and flatters: the live best comes from more
+        bookmakers than the closing one, worth about 1.5% in the Premier League.
+        """
+        if self.clv_prob is None or math.isnan(self.clv_prob) or not self.q_fair > 0:
+            return None
+        return self.clv_prob / self.q_fair
+
+    @property
+    def unit_profit(self) -> float | None:
+        """Profit of one unit on this pick, whatever its stake was."""
+        if self.result is None or math.isnan(self.odds_taken):
+            return None
+        return _profit_multiplier(Result(self.result), self.odds_taken)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True)
@@ -137,9 +169,13 @@ def flag(
     w: float,
     config_version: str,
     p_std: float | None = None,
+    evidence: Evidence = Evidence.LEGACY,
+    shown: bool | None = None,
     now: datetime | None = None,
 ) -> LedgerEntry:
     """Build a ledger entry at flag time."""
+    if evidence == Evidence.EXPERIMENTAL and stake_fraction != 0:
+        raise LedgerError(f"{fixture_id}: an Experimental pick can't have a stake")
     if odds_taken <= 1.0:
         raise LedgerError(f"odds_taken must exceed 1.0, got {odds_taken}")
     return LedgerEntry(
@@ -159,6 +195,8 @@ def flag(
         w=float(w),
         config_version=config_version,
         p_std=p_std,
+        evidence=str(evidence),
+        shown=shown,
     )
 
 
@@ -220,6 +258,9 @@ class BetLedger:
 
     path: Path
     _entries: list[LedgerEntry] = field(default_factory=list)
+    #: Each entry's line as it is in the file, and as this code would write it.
+    #: They differ for rows older than a field, and `rewrite` keeps the former.
+    _lines: list[tuple[str, str]] = field(default_factory=list)
     #: Refuse writes. Left as None it follows STATPITCH_READ_ONLY, so a host sets
     #: it once in its environment rather than at every call site. Passing True
     #: tightens that; passing False while the environment forbids writes raises,
@@ -248,10 +289,15 @@ class BetLedger:
         if not self.read_only:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         if self.path.exists():
-            self._entries = [
-                LedgerEntry.from_json(line)
+            lines = [
+                line
                 for line in self.path.read_text(encoding="utf-8").splitlines()
                 if line.strip()
+            ]
+            self._entries = [LedgerEntry.from_json(line) for line in lines]
+            self._lines = [
+                (line, entry.to_json())
+                for line, entry in zip(lines, self._entries, strict=True)
             ]
 
     def _require_writable(self, action: str) -> None:
@@ -276,12 +322,17 @@ class BetLedger:
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(entry.to_json() + "\n")
         self._entries.append(entry)
+        self._lines.append((entry.to_json(), entry.to_json()))
 
     def rewrite(self) -> None:
-        """Persist settlements. Rewrites the file from the in-memory entries."""
+        """Persist settlements. The line of an entry that didn't change stays as it is."""
         self._require_writable("rewrite the ledger")
+        self._lines = [
+            (line if entry.to_json() == loaded else entry.to_json(), entry.to_json())
+            for entry, (line, loaded) in zip(self._entries, self._lines, strict=True)
+        ]
         self.path.write_text(
-            "".join(e.to_json() + "\n" for e in self._entries), encoding="utf-8"
+            "".join(line + "\n" for line, _ in self._lines), encoding="utf-8"
         )
 
     @property
@@ -347,13 +398,18 @@ class CLVReport:
         return f"{self.label} {self.mean_clv:+.2%} (t={self.clv_t:+.2f}) — no edge shown"
 
 
-def report(entries: list[LedgerEntry], label: str = CLV_LABEL) -> CLVReport:
-    """Aggregate CLV and ROI over settled bets."""
-    settled = [e for e in entries if e.is_settled and e.clv_pct is not None]
+def report(
+    entries: list[LedgerEntry], label: str = CLV_LABEL, measure: str = "clv_pct"
+) -> CLVReport:
+    """Aggregate CLV and ROI over settled bets.
+
+    `measure` is `clv_pct`, or `gain` for what is published (see `LedgerEntry.gain`).
+    """
+    settled = [e for e in entries if e.is_settled and getattr(e, measure) is not None]
     if not settled:
         return CLVReport(label, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
-    clv = np.array([e.clv_pct for e in settled], dtype=float)
+    clv = np.array([getattr(e, measure) for e in settled], dtype=float)
     staked = np.array([e.stake_fraction for e in settled], dtype=float)
     profit = np.array([e.profit or 0.0 for e in settled], dtype=float)
 
@@ -373,13 +429,14 @@ def report(entries: list[LedgerEntry], label: str = CLV_LABEL) -> CLVReport:
 
 
 def report_by(
-    entries: list[LedgerEntry], attribute: str, label: str = CLV_LABEL
+    entries: list[LedgerEntry], attribute: str, label: str = CLV_LABEL,
+    measure: str = "clv_pct",
 ) -> dict[str, CLVReport]:
     """CLV broken down by competition, market family or grade (FR-26)."""
     groups: dict[str, list[LedgerEntry]] = {}
     for entry in entries:
         groups.setdefault(str(getattr(entry, attribute)), []).append(entry)
-    return {key: report(group, label) for key, group in sorted(groups.items())}
+    return {key: report(group, label, measure) for key, group in sorted(groups.items())}
 
 
 def summarise(entries: list[LedgerEntry], label: str = CLV_LABEL) -> str:

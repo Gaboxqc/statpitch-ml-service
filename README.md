@@ -78,7 +78,7 @@ src/statpitch/
     value.py           Edge decomposed into price and model, which never mix (FR-16a)
     bet_grader.py      Confidence that falls as the apparent edge grows (FR-25/33)
     staking.py         Kelly over payoff distributions, correlation-aware (FR-27)
-    clv_tracker.py     Append-only ledger; refuses cross-source CLV (FR-26/29)
+    clv_tracker.py     Every pick, labelled; refuses cross-source CLV (FR-26/29)
   serving/
     predictor.py       Format-aware inference, artifacts loaded once (§5.3, §7)
     app.py             FastAPI; refusals carry the measurement behind them

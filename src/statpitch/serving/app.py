@@ -205,12 +205,39 @@ class ModelVersionTotals(PerformanceTotals):
     model_version: str
 
 
+class PickTotals(contract.OpenModel):
+    picks: int
+    #: Finished, with a closing price to compare with.
+    settled: int
+    average_gain: float | None
+    #: Two standard errors of `average_gain`.
+    gain_margin: float | None
+    #: One unit on every pick, not the recommended stake.
+    profit_units: float | None
+    average_return: float | None
+    minimum_reached: bool
+
+
+class CompetitionPickTotals(PickTotals):
+    competition_id: str
+    evidence: str
+
+
+class Picks(contract.OpenModel):
+    minimum_picks: int
+    proven: PickTotals
+    experimental: PickTotals
+    by_competition: list[CompetitionPickTotals]
+
+
 class PerformanceResponse(contract.OpenModel):
     filters: dict[str, str | None]
     minimum_matches: int
     total: PerformanceTotals
     by_competition: list[CompetitionTotals]
     by_model_version: list[ModelVersionTotals]
+    #: None when filtered by model version: picks come from prices, not the model.
+    picks: Picks | None
 
 
 # --- helpers ------------------------------------------------------------------
@@ -701,6 +728,7 @@ def _why_the_card_is_empty(card: pd.DataFrame | None) -> dict[str, Any]:
 def _card_row(record: dict) -> dict:
     """One graded selection, in the shape a downstream store can key on."""
     q_fair = record.get("q_fair")
+    evidence = record.get("evidence")
     return {
         "fixture_id": record.get("fixture_id"),
         "competition_id": record.get("competition_id"),
@@ -745,11 +773,25 @@ def _card_row(record: dict) -> dict:
         # competition-scoped one of them is permanent: a consumer needs to tell
         # "this league is outside the measured evidence" from "no edge today".
         "rule_declined": record.get("rule_declined"),
+        # `proven` or `experimental` for a pick, null for everything else. Results
+        # of the two must never be added together.
+        "evidence": evidence if isinstance(evidence, str) else None,
+        # Among the day's picks. The other picks are recorded all the same.
+        "shown": bool(record.get("shown") or False),
         "grade": record.get("grade"),
         "composite": record.get("composite"),
         "stake_fraction": record.get("stake_fraction"),
         "reasons": [r for r in str(record.get("reasons") or "").split("; ") if r],
     }
+
+
+def _experimental_shown(records: list[dict]) -> list[dict]:
+    """The day's Experimental picks, best first. They never have a stake."""
+    return sorted(
+        (r for r in records
+         if r.get("evidence") == clv.Evidence.EXPERIMENTAL and r.get("shown")),
+        key=lambda r: -float(r.get("rule_edge") or 0.0),
+    )
 
 
 def _card_response(*, key: str, placeholder_code: ReasonCode) -> dict:
@@ -915,7 +957,10 @@ def card_today() -> dict:
 def bets_today() -> dict:
     """Today's recommendations, and why each one was selected.
 
-    A selection reaches this route only by clearing the rule in
+    `bets` also lists the day's Experimental picks, marked by `evidence` and
+    always with a stake of 0. Everything below is about the staked ones.
+
+    A selection is staked only by clearing the rule in
     `decision_config.selection_rule` — the best available quote beating a sharp
     book's de-vigged fair value — and then surviving grading and sizing.
 
@@ -942,7 +987,8 @@ def bets_today() -> dict:
 
     if rows is None:
         return {
-            "date": date, "bets": [], "count": 0, "total_exposure": 0.0,
+            "date": date, "bets": [], "count": 0, "experimental_count": 0,
+            "total_exposure": 0.0,
             "reason": NO_CARD_REASON,
             **refusal(
                 ReasonCode.NO_CARD_SOURCE, NO_CARD_REASON,
@@ -957,6 +1003,7 @@ def bets_today() -> dict:
         key=lambda r: -float(r.get("rule_edge") or 0.0),
     )
     qualified = [r for r in records if r.get("rule_qualified")]
+    experimental = _experimental_shown(records)
 
     by_basis: dict[str, int] = {}
     for record in staked:
@@ -965,8 +1012,10 @@ def bets_today() -> dict:
 
     body: dict[str, Any] = {
         "date": date,
-        "bets": [_card_row(r) for r in staked],
+        "bets": [_card_row(r) for r in staked + experimental],
+        # The staked picks only, as are `by_basis`, `total_exposure` and `reason`.
         "count": len(staked),
+        "experimental_count": len(experimental),
         # A caller that wants only measured selections filters on this. The two
         # tiers answer different questions and must never be summed into one
         # "picks" number without saying so.
@@ -1148,7 +1197,7 @@ def card_upcoming(
     if artifacts.card is None:
         return {
             "from": today.isoformat(), "to": horizon.isoformat(),
-            "bets": [], "assessments": [], "total_exposure": 0.0,
+            "bets": [], "experimental_count": 0, "assessments": [], "total_exposure": 0.0,
             "reason": NO_CARD_REASON,
             **refusal(
                 ReasonCode.NO_CARD_SOURCE, NO_CARD_REASON,
@@ -1164,6 +1213,7 @@ def card_upcoming(
 
     records = window.to_dict("records")
     staked = [r for r in records if float(r.get("stake_fraction") or 0.0) > 0.0]
+    experimental = _experimental_shown(records)
     grades: dict[str, int] = {}
     for record in records:
         grades[str(record.get("grade") or "?")] = (
@@ -1173,7 +1223,8 @@ def card_upcoming(
     return {
         "from": today.isoformat(),
         "to": horizon.isoformat(),
-        "bets": [_card_row(r) for r in staked],
+        "bets": [_card_row(r) for r in staked + experimental],
+        "experimental_count": len(experimental),
         # The assessed slate travels with it. A caller asking what is coming up
         # wants the analysis, and making them issue a second request to
         # /card/assessments to get it is the same omission this route exists to
@@ -1303,19 +1354,33 @@ def performance(query: Annotated[PerformanceQuery, Query()]) -> dict:
             status_code=404,
             detail=f"no prediction was saved by model version '{query.model_version}'",
         )
+    picks = None
+    if query.model_version is None:
+        try:
+            picks = pf.picks_summary(ledger().entries, query.competition_id)
+        except Exception:  # noqa: BLE001 — a damaged ledger is not zero picks
+            log.exception("statpitch: the recorded picks can't be read")
+            raise HTTPException(
+                status_code=503, detail="the recorded picks can't be read"
+            ) from None
     return {
         "filters": query.model_dump(),
         "minimum_matches": pf.MINIMUM_MATCHES,
         **record.summary(query.competition_id, query.model_version),
+        "picks": picks,
         **provenance(),
     }
 
 
 @app.get("/clv/report")
 def clv_report() -> dict:
-    """Live CLV track record from the ledger (FR-26) — the headline number."""
-    entries = ledger().entries
-    report = clv.report(entries)
+    """Live CLV track record of the Proven picks (FR-26) — the headline number.
+
+    Only Proven: Experimental results are never added to them, and the rows from
+    before the labels count in neither. `/performance` reports both, apart.
+    """
+    entries = [e for e in ledger().entries if e.evidence == clv.Evidence.PROVEN]
+    report = clv.report(entries, measure="gain")
     return {
         "label": report.label,
         "n": report.n,
@@ -1328,7 +1393,9 @@ def clv_report() -> dict:
         "verdict": report.verdict(),
         "by_competition": {
             k: {"n": v.n, "mean_clv": round(v.mean_clv, 6)}
-            for k, v in clv.report_by(entries, "competition_id").items()
+            for k, v in clv.report_by(
+                entries, "competition_id", measure="gain"
+            ).items()
         },
         "disclaimer": DISCLAIMER,
         **provenance(),
@@ -1358,6 +1425,8 @@ def ledger_route(
                 "clv_pct": e.clv_pct,
                 "result": e.result,
                 "config_version": e.config_version,
+                "evidence": e.evidence,
+                "shown": e.shown,
             }
             for e in window
         ],

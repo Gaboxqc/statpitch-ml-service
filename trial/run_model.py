@@ -6,7 +6,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from writers import RULES, sheet  # noqa: E402
+from writers import EXAMPLE, EXAMPLE_TEXT, RULES, sheet  # noqa: E402
 
 name, sets = sys.argv[1], sys.argv[2].split(",")
 rows = json.loads((pathlib.Path(__file__).parent / "facts.json").read_text("utf-8"))
@@ -16,6 +16,8 @@ for number, row in enumerate(rows):
     body = {
         "messages": [
             {"role": "system", "content": RULES},
+            {"role": "user", "content": sheet(EXAMPLE)},
+            {"role": "assistant", "content": EXAMPLE_TEXT},
             {"role": "user", "content": sheet(row["facts"])},
         ],
         "temperature": 0, "seed": 1, "max_tokens": 200,

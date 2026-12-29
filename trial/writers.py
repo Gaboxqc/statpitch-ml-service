@@ -14,17 +14,36 @@ WORDS = {
 RULES = """You explain football predictions to readers of a website, in plain English.
 
 Write 2 or 3 sentences, at most 70 words, as one paragraph.
-1. Say who the favourite is, or that there is no clear favourite, with the chances.
-2. Give the reasons in the order listed, and say which club each one favours. If a \
-reason favours the other club, say that too.
+1. Say who the favourite is, or that there is no clear favourite, with the chances of \
+both clubs and of a draw.
+2. Give every reason in the order listed, and say which club each one favours. If a \
+reason favours the other club, say so.
 
 Use only the facts you are given:
 - Copy numbers and club names exactly. Add no other number, club, player or place.
+- The odds and the goals record are about past matches, not about this one. Say that.
+- Give no reason that isn't in the list. The background numbers are not a reason, and \
+you may leave them out.
 - Say nothing about injuries, form, tactics, history or style. You don't know them.
-- The background numbers are optional. Never call them a reason.
 - Never say that a club will win, and never give betting advice.
 
 Reply with the paragraph only."""
+
+#: Invented clubs, so that a name copied from here is easy to spot.
+EXAMPLE = {
+    "home": "Redford", "away": "Bluehaven", "competition": "Example League",
+    "home_win": 27, "draw": 26, "away_win": 47, "favourite": "away",
+    "home_goals": 1.1, "away_goals": 1.6, "home_form": {"scored": 1.3, "conceded": 1.4},
+    "away_form": {"scored": 1.9, "conceded": 1.2},
+    "reasons": [
+        {"signal": "odds", "favours": "away"}, {"signal": "home_advantage", "favours": "home"},
+    ],
+}
+EXAMPLE_TEXT = (
+    "Bluehaven are the favourites with a 47% chance to win, against 27% for Redford and 26% "
+    "for a draw. The main reason is that bookmakers' closing odds in past matches rated "
+    "Bluehaven higher. Redford have the advantage of playing at home."
+)
 
 
 def _listed(parts: list[str]) -> str:

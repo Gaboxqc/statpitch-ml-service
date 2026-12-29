@@ -373,6 +373,15 @@ def _jobs_ci_waits_for() -> set[str]:
     return set(re.findall(r"- (.+)", block.group(1)))
 
 
+@pytest.mark.parametrize("name", ["refresh-fixtures.yml", "retrain.yml"])
+def test_the_match_list_is_never_rebuilt_without_the_odds_key(name):
+    """The retrain did, and dropped 32 FA Cup matches from the list."""
+    step = next(
+        s for s in _workflow(name).split("      - name: ") if "ops.jobs refresh_fixtures" in s
+    )
+    assert "STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}" in step
+
+
 def test_ci_runs_after_every_workflow_that_pushes():
     """GitHub starts no CI for a commit pushed with a job's own token.
 

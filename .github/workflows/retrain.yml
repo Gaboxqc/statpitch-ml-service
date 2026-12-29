@@ -75,6 +75,9 @@ jobs:
       - name: Refresh predictions against the current model
         env:
           GH_TOKEN: ${{ github.token }}
+          # Without it the FA Cup and three other cups have no match list, and this
+          # step would drop the ones refresh-fixtures.yml found. It costs no credits.
+          STATPITCH_ODDS_API_KEY: ${{ secrets.STATPITCH_ODDS_API_KEY }}
         run: python -m statpitch.ops.jobs refresh_fixtures
 
       # Straight before the commit, which has to reach GitHub before kickoff. The

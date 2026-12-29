@@ -109,8 +109,12 @@ stopped or were switched off (the website's daily update in gabox-api included),
 missing or refused key, low odds credits, a silent odds timer, and MLflow being down or
 naming another live model.
 
+It also watches the model (`ops/model_health.py`), in the leagues only: a source that
+stopped (closing odds, shots or xG), a club whose name isn't recognised, inputs that are
+blank, and accuracy against the closing odds that got worse by more than chance.
+
 - **To see it work:** Actions, *Health check*, *Run workflow*, and tick the box. It plants
-  three problems, whose issues start with "[Test]". A normal run closes them.
+  seven problems, whose issues start with "[Test]". A normal run closes them.
 - **On your computer:** `python scripts/check_health.py --dry-run` touches no issue.
 - **A new workflow** must be added to `JOBS` in `ops/health.py` and to the list in
   `health-check.yml`. A test fails until it is.

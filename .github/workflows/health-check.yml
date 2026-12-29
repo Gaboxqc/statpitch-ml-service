@@ -3,7 +3,7 @@ name: Health check
 # Opens a GitHub issue for each thing that is broken (decision 010).
 #
 # Twice over: within minutes of a failed job, and once a day for what no failed job
-# shows, such as old results or a job that never started.
+# shows, such as old results, a job that never started, or a model that got worse.
 #
 # `workflows` lists every other workflow by its `name:`. test_deployment.py checks
 # that none is missing.
@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       pretend:
-        description: "Plant three problems, to see their alerts. A normal run closes them."
+        description: "Plant seven problems, to see their alerts. A normal run closes them."
         type: boolean
         default: false
 

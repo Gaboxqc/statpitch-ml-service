@@ -261,7 +261,7 @@ def test_the_cli_accepts_a_nominal_slot(capsys):
     assert jobs.main(["flag_card", "--scheduled-for", "2026-08-06T06:00:00+00:00"]) == 0
 
 
-def test_an_empty_slot_reads_as_no_slot_rather_than_raising():
+def test_an_empty_slot_reads_as_no_slot_rather_than_raising(tmp_path, monkeypatch):
     """Tolerated, but not relied on.
 
     An empty string is falsy, so it never reaches `fromisoformat` and the run
@@ -270,6 +270,13 @@ def test_an_empty_slot_reads_as_no_slot_rather_than_raising():
     requirement, and it is asserted here so the preference is not mistaken for a
     load-bearing constraint.
     """
+    # A card of its own. The committed one rightly warns once its prices are six
+    # hours old, so this test failed or passed by the time of day.
+    now = pd.Timestamp.now(tz="UTC")
+    _card(tmp_path, monkeypatch, {
+        "kickoff_utc": now.tz_localize(None) + pd.Timedelta(hours=1),
+        "capture_id": f"{now:%Y%m%dT%H%MZ}",
+    })
     assert jobs.main(["flag_card", "--scheduled-for", ""]) == 0
     assert jobs.run("flag_card", scheduled_for=None).warnings == []
 

@@ -22,19 +22,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.5391205858118387
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.19218058073577995
+     "strength": 0.4427677684942533
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.2413876564970194
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1695749983449144
+     "strength": 0.1695749983449143
     }
    ]
   },
@@ -63,14 +63,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.4326566397189024
+     "strength": 0.22552294912934712
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1695750986278466
+     "strength": 0.16957509862784664
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.16326186218772415
     }
    ]
   },
@@ -106,12 +111,7 @@
     {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.08565873404379745
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.05152719902838428
+     "strength": 0.16082106818993686
     }
    ]
   },
@@ -140,19 +140,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.8076964712804893
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.38774755016298385
+     "strength": 0.75706466391088
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.3228251419112122
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16957545784028227
+     "strength": 0.16957545784028272
     }
    ]
   },
@@ -214,17 +214,17 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16957509116896669
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.1132394930300789
+     "strength": 0.16957509116896674
     },
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.058504550034242334
+     "strength": 0.10362037418825942
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.05067195308269912
     }
    ]
   },
@@ -253,14 +253,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.2917659087444358
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1596518318791236
+     "strength": 0.15965183187912363
+    },
+    {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.1426530599488149
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.10762135563621908
     }
    ]
   },
@@ -330,19 +335,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.5478875086712972
+    },
+    {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.8283375886657505
+     "strength": 0.28295466604264774
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.15965193487394183
-    },
-    {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.14699391734884296
+     "strength": 0.15965193487394172
     }
    ]
   },
@@ -371,14 +376,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.28129572708198436
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.6124980729608055
+     "strength": 0.233362242678935
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.19551515826000343
+     "strength": 0.19551515826000354
     }
    ]
   },
@@ -407,19 +417,14 @@
    },
    "reasons": [
     {
-     "signal": "home_advantage",
-     "favours": "home",
-     "strength": 0.1695750992461892
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.15482895381134074
+     "strength": 0.191155186174874
     },
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.08303510555593689
+     "signal": "home_advantage",
+     "favours": "home",
+     "strength": 0.16957509924618921
     }
    ]
   },
@@ -448,19 +453,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 1.030516702935051
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.20254316577150594
+     "strength": 0.7025438419642411
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.3608683697414055
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16957492744696012
+     "strength": 0.16957492744696034
     }
    ]
   },
@@ -494,9 +499,14 @@
      "strength": 0.26214392506746254
     },
     {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.12127996924742339
+    },
+    {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.25375505576940355
+     "strength": 0.08983976611970824
     }
    ]
   },
@@ -525,14 +535,14 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.9535157077248819
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.26273558072548053
+     "strength": 0.7097193612355952
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.36968397234299893
     },
     {
      "signal": "home_advantage",
@@ -573,12 +583,7 @@
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.10177391033008966
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.06483005840896244
+     "strength": 0.11932949152021112
     }
    ]
   },
@@ -607,9 +612,14 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.431310472666494
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.9956042055411276
+     "strength": 0.3544080596438468
     },
     {
      "signal": "home_advantage",
@@ -645,12 +655,12 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.15965183006320366
+     "strength": 0.1596518300632037
     },
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.11167516102132477
+     "strength": 0.11234375798702059
     }
    ]
   },
@@ -679,19 +689,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.8454288601073671
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.1782317977233013
+     "strength": 0.5797079227686983
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.33011480311691155
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1596520475117911
+     "strength": 0.15965204751179088
     }
    ]
   },
@@ -723,11 +733,6 @@
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.209037285815379
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.07456747916064564
     }
    ]
   },
@@ -756,19 +761,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 1.2108932879176055
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.27071201552421137
+     "strength": 0.8721119009416387
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.4088383230967862
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.20903746884163837
+     "strength": 0.20903746884163815
     }
    ]
   },
@@ -804,7 +809,12 @@
     {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.1862177401455491
+     "strength": 0.07609764715556379
+    },
+    {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.07396240260666873
     }
    ]
   },
@@ -833,19 +843,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.604130678935241
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.9312105260544069
+     "strength": 0.40632470831220946
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.1917701017871282
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.17161345718634172
     }
    ]
   },
@@ -874,19 +884,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.4188297010231263
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.23622406909756455
+     "strength": 0.23622406909756444
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.16579439210447638
     },
     {
      "signal": "odds",
-     "favours": "home",
-     "strength": 0.14684668014446858
+     "favours": "away",
+     "strength": 0.06233880641400001
     }
    ]
   },
@@ -915,14 +925,14 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.5435087158318188
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.40629429871570055
+     "strength": 0.6321475773756697
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.26978241728904606
     },
     {
      "signal": "home_advantage",
@@ -956,14 +966,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.29487134629867795
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2342906441048241
+     "strength": 0.23429064410482417
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.13588839441413367
+    },
+    {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.12660098687894233
     }
    ]
   },
@@ -992,19 +1007,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.7976936567235318
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.282242848121296
+     "strength": 0.6511965242582499
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.3499297022149951
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.23429073435568887
+     "strength": 0.2342907343556889
     }
    ]
   },
@@ -1115,14 +1130,14 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 1.027635690837695
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.3583674101312956
+     "strength": 0.8483070373429844
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.437034182133148
     },
     {
      "signal": "home_advantage",
@@ -1156,19 +1171,14 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.10621240286399439
+    },
+    {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.4370077219763349
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.15848748498813
-    },
-    {
-     "signal": "shots",
-     "favours": "home",
-     "strength": 0.06595387296126197
+     "strength": 0.06514671984179345
     }
    ]
   },
@@ -1197,19 +1207,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.2478600918017106
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.2012260922148321
+     "strength": 0.317145793876752
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16957509230765427
+     "strength": 0.16957509230765433
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.08939739912373974
     }
    ]
   },
@@ -1240,17 +1250,17 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16957510065874842
+     "strength": 0.1695751006587484
     },
     {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.14188067710058
+     "strength": 0.06391451613548993
     },
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.10863353035378302
+     "strength": 0.05264929101981369
     }
    ]
   },
@@ -1279,14 +1289,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.31928292331352526
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.20903725535071715
+     "strength": 0.2090372553507172
+    },
+    {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.1796567327533815
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.1414938262412283
     }
    ]
   },
@@ -1315,14 +1330,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.25573333544310334
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.20903731928364744
+     "strength": 0.2090373192836475
+    },
+    {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.14843280760616992
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.10141833376527563
     }
    ]
   },
@@ -1351,14 +1371,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.28014589168490556
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.26214402091285627
+    },
+    {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.1652794857172275
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.11078136999415099
     }
    ]
   },
@@ -1389,17 +1414,17 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2621439985274632
+     "strength": 0.26214399852746323
     },
     {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.11876790732901496
+     "strength": 0.06321951380873393
     },
     {
-     "signal": "xg",
+     "signal": "odds",
      "favours": "home",
-     "strength": 0.0578467283264678
+     "strength": 0.058987376494891275
     }
    ]
   },
@@ -1428,14 +1453,14 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.8951039613686791
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.18222461821199978
+     "strength": 0.6071859865073397
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.32951661217385425
     },
     {
      "signal": "home_advantage",
@@ -1469,19 +1494,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.3894849873531972
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.16957509350375344
     },
     {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.16162545696858274
+    },
+    {
      "signal": "odds",
-     "favours": "home",
-     "strength": 0.09462462613213726
+     "favours": "away",
+     "strength": 0.07782048265010419
     }
    ]
   },
@@ -1512,7 +1537,7 @@
     {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.5000609596122119
+     "strength": 0.20622450833702263
     },
     {
      "signal": "home_advantage",
@@ -1521,8 +1546,8 @@
     },
     {
      "signal": "odds",
-     "favours": "away",
-     "strength": 0.08449100884963964
+     "favours": "home",
+     "strength": 0.143490649763632
     }
    ]
   },
@@ -1558,12 +1583,7 @@
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.15703937858887088
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.08043906025907024
+     "strength": 0.116990984335995
     }
    ]
   },
@@ -1592,19 +1612,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.24385316470868684
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.22059324814235495
+     "strength": 0.33137045410011845
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1667447404118198
+     "strength": 0.1667447404118197
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.09770357636588071
     }
    ]
   },
@@ -1633,6 +1653,11 @@
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.16674461505343652
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.09757330589214648
     }
    ]
   },
@@ -1663,17 +1688,12 @@
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.22622388104506974
+     "strength": 0.18368958147405456
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16674459372339828
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.07885271490664292
+     "strength": 0.16674459372339823
     }
    ]
   },
@@ -1704,17 +1724,12 @@
     {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.2406875779236891
+     "strength": 0.31584991206982854
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.1667445824964821
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.05469443780242429
     }
    ]
   },
@@ -1743,19 +1758,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.37988611046220816
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.31864154425924507
+     "strength": 0.48121537784023044
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1955152488304417
+     "strength": 0.1955152488304418
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.15798293282235942
     }
    ]
   },
@@ -1786,17 +1801,7 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2362239993602393
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.0914143957772547
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.05644751918710513
+     "strength": 0.23622399936023936
     }
    ]
   },
@@ -1827,17 +1832,17 @@
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.2756984838418098
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.16844170382219997
+     "strength": 0.19771871278547357
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16674460090351795
+     "strength": 0.16674460090351784
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.0776532993767793
     }
    ]
   },
@@ -1869,11 +1874,6 @@
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.26214393466217684
-    },
-    {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.05773671503678991
     }
    ]
   },
@@ -1902,14 +1902,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.19016072258729752
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.15965183201918554
+     "strength": 0.1596518320191855
+    },
+    {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.10600209201204089
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.07974533443417664
     }
    ]
   },
@@ -1938,14 +1943,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.41823115007800477
+     "strength": 0.20920593851780184
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1596517632694581
+     "strength": 0.15965176326945815
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.14827862265682046
     }
    ]
   },
@@ -1974,9 +1984,9 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.3067729129882385
+     "strength": 0.25537877548084637
     },
     {
      "signal": "home_advantage",
@@ -1984,9 +1994,9 @@
      "strength": 0.19177006876280675
     },
     {
-     "signal": "odds",
+     "signal": "goals",
      "favours": "away",
-     "strength": 0.11079675610587172
+     "strength": 0.13128851802799765
     }
    ]
   },
@@ -2015,19 +2025,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.3244055097543878
+    },
+    {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.4719674595740838
+     "strength": 0.20255058246785546
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.19177000631826477
-    },
-    {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.10204099750414992
+     "strength": 0.19177000631826488
     }
    ]
   },
@@ -2056,14 +2066,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.23553119888510107
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.19551525125310854
+    },
+    {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.11973254077103733
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.09980891493301945
     }
    ]
   },
@@ -2092,19 +2107,14 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.23738323389863286
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.16957511124390234
     },
     {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.11471696008909321
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.09877805795122946
     }
    ]
   },
@@ -2133,19 +2143,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.34070823345243884
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1695750505618474
+     "strength": 0.16957505056184735
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.13031925613303144
     },
     {
      "signal": "odds",
-     "favours": "away",
-     "strength": 0.07326702660963463
+     "favours": "home",
+     "strength": 0.08521666551256246
     }
    ]
   },
@@ -2212,7 +2222,7 @@
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.18451167514432454
+     "strength": 0.16856558808454258
     }
    ]
   },
@@ -2241,19 +2251,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.5616802669060668
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.263404494474297
+     "strength": 0.5335630449710437
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.2362239363036075
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.23442809405416878
     }
    ]
   },
@@ -2282,19 +2292,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 1.2500696147749235
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.2794911637263939
+     "strength": 0.9102926066869987
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.40143948458294043
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.26214417976258614
+     "strength": 0.2621441797625857
     }
    ]
   },
@@ -2323,19 +2333,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.34128476037057326
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.522149171748739
+     "strength": 0.21260979662438664
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.15965179125085818
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.10363309087088007
     }
    ]
   },
@@ -2364,14 +2374,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.2320192289673931
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.1596518212720278
+    },
+    {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.0869374804149933
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.08529633814268256
     }
    ]
   },
@@ -2402,17 +2417,12 @@
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.26101589317747664
+     "strength": 0.2856953972246713
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.23622402956990146
-    },
-    {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.07270093744661861
     }
    ]
   },
@@ -2441,9 +2451,9 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.40235524632382
+     "strength": 0.2722669966243726
     },
     {
      "signal": "home_advantage",
@@ -2451,9 +2461,9 @@
      "strength": 0.19177009676660348
     },
     {
-     "signal": "odds",
+     "signal": "goals",
      "favours": "away",
-     "strength": 0.08378877482692274
+     "strength": 0.173838656828656
     }
    ]
   },
@@ -2482,19 +2492,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.3013016414900186
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.25067572530502175
+     "strength": 0.3829371150682923
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2342905800198949
+     "strength": 0.23429058001989486
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.14135600243000276
     }
    ]
   },
@@ -2727,17 +2737,17 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2362239714006666
+     "strength": 0.2362239714006667
     },
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.2122717470689256
+     "strength": 0.14840954211706842
     },
     {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.12784637162360984
+     "strength": 0.050336916077768426
     }
    ]
   },
@@ -2768,12 +2778,12 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16957510897857841
+     "strength": 0.16957510897857847
     },
     {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.12346842979965351
+     "strength": 0.05104280550766527
     }
    ]
   },
@@ -2802,19 +2812,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.4646866537414689
+     "strength": 0.4068959086548136
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.20903725616198648
+     "strength": 0.20903725616198637
     },
     {
-     "signal": "odds",
+     "signal": "goals",
      "favours": "away",
-     "strength": 0.18920955357517513
+     "strength": 0.16928371861392807
     }
    ]
   },
@@ -2845,7 +2855,7 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.20903728962991364
+     "strength": 0.2090372896299137
     }
    ]
   },
@@ -2874,11 +2884,6 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.22024711923008167
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.19551525644745993
@@ -2886,7 +2891,12 @@
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.07435874658174063
+     "strength": 0.1643956466487455
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.09995147943996371
     }
    ]
   },
@@ -2915,19 +2925,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.6264986583992914
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.9404042527415626
+     "strength": 0.4007652615960514
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.2362237717763569
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.18177964085231588
     }
    ]
   },
@@ -2956,9 +2966,9 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.3317942274894128
+     "strength": 0.3200255081210859
     },
     {
      "signal": "home_advantage",
@@ -2966,9 +2976,9 @@
      "strength": 0.26214393558167604
     },
     {
-     "signal": "odds",
+     "signal": "goals",
      "favours": "away",
-     "strength": 0.16434362491538784
+     "strength": 0.1195387543401088
     }
    ]
   },
@@ -2999,7 +3009,7 @@
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.18467947889236472
+     "strength": 0.23375438128559123
     },
     {
      "signal": "home_advantage",
@@ -3009,7 +3019,7 @@
     {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.11285470293289257
+     "strength": 0.06097713197618846
     }
    ]
   },
@@ -3038,19 +3048,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.4699843556274566
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.7604209682337347
+     "strength": 0.2984587546409565
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.15965183580234246
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.1218353140850896
     }
    ]
   },
@@ -3081,17 +3091,17 @@
     {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.5199703213272924
+     "strength": 0.21029446159407544
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1917700284155754
+     "strength": 0.19177002841557544
     },
     {
      "signal": "odds",
-     "favours": "home",
-     "strength": 0.1437764421265152
+     "favours": "away",
+     "strength": 0.11175064392465991
     }
    ]
   },
@@ -3120,19 +3130,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.4314900707543267
+    },
+    {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.7059304581036071
+     "strength": 0.3048093722680978
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.19177004233368636
-    },
-    {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.10059439958358372
     }
    ]
   },
@@ -3166,9 +3176,9 @@
      "strength": 0.23429060074489166
     },
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "home",
-     "strength": 0.10244189344162356
+     "strength": 0.08119557604615046
     }
    ]
   },
@@ -3396,14 +3406,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "home",
-     "strength": 0.30775035037577475
+     "strength": 0.19577470320019513
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.16957505523994698
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.1108513652591208
     }
    ]
   },
@@ -3432,14 +3447,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.2530058618270359
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.4905430677946511
+     "strength": 0.18141578444633757
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.16957512383074058
+     "strength": 0.1695751238307407
     }
    ]
   },
@@ -3468,19 +3488,19 @@
    },
    "reasons": [
     {
-     "signal": "home_advantage",
-     "favours": "home",
-     "strength": 0.20903719276770477
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.1785951846665901
+     "strength": 0.24321347798648518
+    },
+    {
+     "signal": "home_advantage",
+     "favours": "home",
+     "strength": 0.20903719276770485
     },
     {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.13915354116641876
+     "strength": 0.06650267550352679
     }
    ]
   },
@@ -3509,19 +3529,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.21619408493118605
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1955153057696987
+     "strength": 0.19551530576969872
     },
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.0751655680164802
+     "strength": 0.1694595806511795
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.08881283781701722
     }
    ]
   },
@@ -3550,19 +3570,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "home",
-     "strength": 0.4684532525351557
+     "strength": 0.27864495492441815
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.19551509710592074
+     "strength": 0.19551509710592097
     },
     {
-     "signal": "odds",
+     "signal": "goals",
      "favours": "home",
-     "strength": 0.06465072075876822
+     "strength": 0.188338395770769
     }
    ]
   },
@@ -3591,19 +3611,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 1.0995523956411937
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.3023629233851289
+     "strength": 0.8478117202270483
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.4382999303403562
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2362241220386827
+     "strength": 0.23622412203868248
     }
    ]
   },
@@ -3634,17 +3654,17 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.26214403384257395
-    },
-    {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.182610363172345
+     "strength": 0.2621440338425739
     },
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.11399336713171715
+     "strength": 0.2022930811798891
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.0547568548146066
     }
    ]
   },
@@ -3675,12 +3695,7 @@
     {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.4143713172355624
-    },
-    {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.2017243590408573
+     "strength": 0.17963621678364014
     },
     {
      "signal": "home_advantage",
@@ -3714,14 +3729,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.3316868070909571
+     "strength": 0.17792566403433052
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.15965185045794036
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.1250680552759507
     }
    ]
   },
@@ -3750,9 +3770,9 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.3206627315613992
+     "strength": 0.2914637235756194
     },
     {
      "signal": "home_advantage",
@@ -3760,9 +3780,9 @@
      "strength": 0.1917701477012627
     },
     {
-     "signal": "odds",
+     "signal": "goals",
      "favours": "away",
-     "strength": 0.14193387507276337
+     "strength": 0.13924583242222646
     }
    ]
   },
@@ -3791,19 +3811,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.9998935983997786
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.39289918516937383
+     "strength": 0.8497031327740318
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.44538502818771397
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1917698168528971
+     "strength": 0.19176981685289687
     }
    ]
   },
@@ -3834,17 +3854,17 @@
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.2887517948842179
+     "strength": 0.37898890805839247
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2342906357811287
+     "strength": 0.23429063578112871
     },
     {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.1929166371482383
+     "strength": 0.08348090473785966
     }
    ]
   },
@@ -3873,14 +3893,14 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.585041367000341
-    },
-    {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.24236748560554458
+     "strength": 0.5080058640438425
+    },
+    {
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.22701430649404367
     },
     {
      "signal": "home_advantage",
@@ -3919,14 +3939,9 @@
      "strength": 0.16957504499221554
     },
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.0917721193889748
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.05301487927064135
+     "strength": 0.09964335242253655
     }
    ]
   },
@@ -3955,19 +3970,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.3635749488608779
+     "strength": 0.2989997027620898
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.2090372789058343
+     "strength": 0.20903727890583423
     },
     {
-     "signal": "odds",
+     "signal": "goals",
      "favours": "away",
-     "strength": 0.13315967780498542
+     "strength": 0.1464511328900894
     }
    ]
   },
@@ -3996,19 +4011,14 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "home",
-     "strength": 0.20105111150584043
-    },
-    {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.1955152567429322
     },
     {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.12213610821511744
+     "signal": "goals",
+     "favours": "home",
+     "strength": 0.08638768543629537
     }
    ]
   },
@@ -4037,19 +4047,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.4861841956477478
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.5653968248477295
+     "strength": 0.256924655451868
     },
     {
      "signal": "home_advantage",
      "favours": "home",
      "strength": 0.23622393464491642
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.2318505370613121
     }
    ]
   },
@@ -4085,7 +4095,7 @@
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.1668553429081985
+     "strength": 0.1480778508403066
     }
    ]
   },
@@ -4121,7 +4131,7 @@
     {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.05128580295151221
+     "strength": 0.07194027360095517
     }
    ]
   },
@@ -4150,19 +4160,19 @@
    },
    "reasons": [
     {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.6595687374778176
-    },
-    {
      "signal": "odds",
      "favours": "away",
-     "strength": 0.2340429201844558
+     "strength": 0.5396955986631226
+    },
+    {
+     "signal": "goals",
+     "favours": "away",
+     "strength": 0.2522848109313734
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1596517573683152
+     "strength": 0.1596517573683153
     }
    ]
   },
@@ -4193,17 +4203,12 @@
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.1917700446530117
+     "strength": 0.19177004465301173
     },
     {
      "signal": "odds",
      "favours": "home",
-     "strength": 0.12677936177183752
-    },
-    {
-     "signal": "goals",
-     "favours": "away",
-     "strength": 0.12555538558599752
+     "strength": 0.06116886421721363
     }
    ]
   },
@@ -4232,19 +4237,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "home",
+     "strength": 0.5285020284330015
+    },
+    {
      "signal": "goals",
      "favours": "home",
-     "strength": 0.6862304393829217
+     "strength": 0.30931662218010925
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.23429068369205913
-    },
-    {
-     "signal": "odds",
-     "favours": "home",
-     "strength": 0.2181554131393957
+     "strength": 0.23429068369205916
     }
    ]
   },
@@ -4273,19 +4278,19 @@
    },
    "reasons": [
     {
+     "signal": "odds",
+     "favours": "away",
+     "strength": 0.4776872026991946
+    },
+    {
      "signal": "goals",
      "favours": "away",
-     "strength": 0.5756884585228912
+     "strength": 0.25007433848080524
     },
     {
      "signal": "home_advantage",
      "favours": "home",
-     "strength": 0.23429056815815102
-    },
-    {
-     "signal": "odds",
-     "favours": "away",
-     "strength": 0.20855864394526155
+     "strength": 0.23429056815815105
     }
    ]
   },
@@ -4319,9 +4324,9 @@
      "strength": 0.16957507922082116
     },
     {
-     "signal": "goals",
+     "signal": "odds",
      "favours": "away",
-     "strength": 0.10541871629595918
+     "strength": 0.0691260862743775
     }
    ]
   },

@@ -10,6 +10,11 @@ Why the reasons don't come from `explain`
 zero, not from an average club, so "goals rating raises goals" heads the list for
 most clubs, weak ones included. As a sentence that is wrong.
 
+It also splits the ratings in a way that has no plain meaning. The linear half reads
+"goals rating" and "how far the odds rating departs from it", so its odds contribution
+can favour the club that bookmakers rate lower. `_linear_by_signal` puts the two back
+into what each source says by itself.
+
 A reader asks something else: why this club rather than that one? So a reason here is
 a difference between the two clubs, in log goal rate, minus what the same difference
 is in a typical match of the competition. In a league every club plays at home as often
@@ -30,8 +35,8 @@ import numpy as np
 import pandas as pd
 
 from statpitch import taxonomy
-from statpitch.models import european, explain
-from statpitch.models.goals import GoalModel
+from statpitch.models import european, explain, rating_glm
+from statpitch.models.goals import LINEAR_WEIGHT, GoalModel
 
 Side = Literal["home", "away"]
 Favours = Literal["home", "away", "neither"]
@@ -148,13 +153,14 @@ def differences(model: GoalModel, rows: pd.DataFrame) -> pd.DataFrame:
     `HOME_ADVANTAGE` is what is left of log(home goals / away goals): the part that
     doesn't depend on who plays.
     """
-    by_signal = {
-        side: _by_signal(
+    by_signal = {}
+    for side in explain.SIDES:
+        by_signal[side] = _by_signal(
             explain.shap_values(model, rows, side),
             explain.contribution_columns(model, side),
         )
-        for side in explain.SIDES
-    }
+        if model.linear is not None:
+            by_signal[side] += _linear_by_signal(model.linear, rows, side)
     home, away = model.predict(rows)
     return _with_remainder(by_signal["home"], by_signal["away"], home, away)
 
@@ -178,6 +184,28 @@ def _by_signal(values: np.ndarray, columns: Sequence[str]) -> pd.DataFrame:
     out = pd.DataFrame(0.0, index=range(len(values)), columns=[*WORDS, OTHER])
     for position, column in enumerate(columns):
         out[signal_of(column)] += values[:, position]
+    return out
+
+
+def _linear_by_signal(
+    linear: rating_glm.RatingGLM, rows: pd.DataFrame, side: str
+) -> pd.DataFrame:
+    """What to move between the signals so that each stands for its own rating.
+
+    The linear half multiplies a coefficient by log(odds rate) - log(goals rate), and
+    the same for shots and xG. The first part is what the odds say; the second belongs
+    to the goals record. The rows sum to zero, so the prediction stays the same.
+    """
+    out = pd.DataFrame(0.0, index=range(len(rows)), columns=[*WORDS, OTHER])
+    inputs = rating_glm.design(rows, side).reset_index(drop=True)
+    coefficients = linear.coefficients[side]
+    for source, signal in (("price", "odds"), ("sot", "shots"), ("xg", "xg")):
+        measured = 1.0 - inputs[f"{source}_missing"]
+        for club in ("own", "other"):
+            weight = LINEAR_WEIGHT * coefficients[f"{source}_{club}"]
+            moved = weight * inputs[f"goals_{club}"] * measured
+            out[signal] += moved
+            out["goals"] -= moved
     return out
 
 

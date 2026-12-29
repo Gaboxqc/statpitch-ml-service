@@ -14,6 +14,7 @@ import pytest
 from statpitch.models import match_facts as mf
 from statpitch.models import training
 from statpitch.models.european import EuropeanModel
+from statpitch.models.goals import GoalModel
 
 FEATURES = ["rate_goals_home", "rate_goals_away", "rate_price_sup", "rest_diff"]
 
@@ -183,6 +184,58 @@ def test_a_european_match_worked_out_by_hand():
 ])
 def test_each_input_belongs_to_a_signal(column, signal):
     assert mf.signal_of(column) == signal
+
+
+@pytest.fixture(scope="module")
+def blend() -> tuple[GoalModel, pd.DataFrame]:
+    """A model with both halves, in a league where the odds often disagree with goals."""
+    rng = np.random.default_rng(23)
+    n = 1500
+    rates = {}
+    for side, level in (("home", 0.4), ("away", 0.15)):
+        strength = rng.normal(0, 0.25, n)
+        rates[f"rate_goals_{side}"] = np.exp(level + strength + rng.normal(0, 0.25, n))
+        rates[f"rate_price_{side}"] = np.exp(level + strength)
+        rates[f"rate_sot_{side}"] = np.exp(1.05 + level + strength + rng.normal(0, 0.25, n))
+        rates[f"rate_xg_{side}"] = np.where(rng.random(n) < 0.3, np.nan, np.exp(level + strength))
+    frame = pd.DataFrame(rates).assign(
+        season="2022-2023", competition_id="ENG.PL", rest_diff=0.0, congestion_diff=0.0,
+        home_goals=rng.poisson(rates["rate_price_home"]),
+        away_goals=rng.poisson(rates["rate_price_away"]),
+    )
+    frame["result"] = np.select(
+        [frame.home_goals > frame.away_goals, frame.home_goals == frame.away_goals],
+        ["H", "D"], "A",
+    )
+    return training.fit_model(frame, list(rates), linear=True), frame
+
+
+def test_both_halves_of_the_model_still_add_up(blend):
+    model, frame = blend
+    home, away = model.predict(frame)
+    total = mf.differences(model, frame).sum(axis=1)
+    np.testing.assert_allclose(total, np.log(home / away), atol=1e-9)
+
+
+@pytest.mark.parametrize("ahead", ["home", "away"])
+def test_the_odds_favour_the_club_the_bookmakers_rate_higher(blend, ahead):
+    """Also when the goals record favours that club by more.
+
+    The model stores the odds as their distance from the goals record. Read as the
+    odds themselves, they would favour the other club here.
+    """
+    model, frame = blend
+    behind = "away" if ahead == "home" else "home"
+    match = frame.iloc[[0]].assign(**{
+        f"rate_goals_{ahead}": 2.6, f"rate_goals_{behind}": 0.9,
+        f"rate_price_{ahead}": 1.7, f"rate_price_{behind}": 1.2,
+    })
+    centred = mf.centre(
+        mf.differences(model, match), match["competition_id"],
+        mf.typical_differences(model, frame),
+    ).iloc[0]
+    odds = next(r for r in mf.reasons(centred.to_dict()) if r.signal == "odds")
+    assert odds.favours == ahead
 
 
 # --- the sheet ------------------------------------------------------------

@@ -13,31 +13,52 @@ jobs:
   write:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      BUILD: b13800
+      SETS: practice
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: minicpm
-            repo: openbmb/MiniCPM5-2B-GGUF
-            file: MiniCPM5-2B-Q4_K_M.gguf
+            address: openbmb/MiniCPM5-2B-GGUF/resolve/8ad02b786ab81e33d465e1c80562640c55ab2877/MiniCPM5-2B-Q4_K_M.gguf
+            sha256: ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd
           - name: granite
-            repo: ibm-granite/granite-4.2-3b-GGUF
-            file: granite-4.2-3b-Q4_K_M.gguf
+            address: ibm-granite/granite-4.2-3b-GGUF/resolve/c40945d71cd90f249a56985e8155551a9188dc30/granite-4.2-3b-Q4_K_M.gguf
             sha256: e0406663965846ae22a403456eb826ccce5f450840491f71952f18a7cb78e7d5
           - name: gemma
-            repo: google/gemma-4-E4B-it-qat-q4_0-gguf
-            file: gemma-4-E4B_q4_0-it.gguf
+            address: google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf
             sha256: 676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee
     steps:
-      # Which files these are, before anything is run: the checksums and versions
-      # that the makers publish. The next version of this job pins them.
-      - name: Look up versions and checksums
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch llama.cpp
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/ggml-org/llama.cpp/releases/tags/b13760" \
-            -q '.assets[] | select(.name | test("x64")) | "ASSET \(.name) \(.digest)"'
-          gh api "repos/ggml-org/llama.cpp/releases?per_page=6" -q '.[] | "RELEASE \(.tag_name) \(.assets | length)"'
-          curl -sSfL "https://huggingface.co/api/models/${{ matrix.repo }}?blobs=true" -o info.json
-          jq -r '"MODEL \(.id) revision \(.sha) licence \(.cardData.license) gated \(.gated)"' info.json
-          jq -r --arg f "${{ matrix.file }}" '.siblings[] | select(.rfilename == $f) | "FILE \(.rfilename) \(.size) \(.lfs.sha256)"' info.json
+          file="llama-${BUILD}-bin-ubuntu-x64.tar.gz"
+          published="$(gh api "repos/ggml-org/llama.cpp/releases/tags/${BUILD}" -q ".assets[] | select(.name == \"${file}\") | .digest")"
+          echo "LLAMA ${file} ${published}"
+          curl -sSfL -o "$RUNNER_TEMP/llama.tar.gz" "https://github.com/ggml-org/llama.cpp/releases/download/${BUILD}/${file}"
+          echo "${published#sha256:}  $RUNNER_TEMP/llama.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/llama"
+          tar -xzf "$RUNNER_TEMP/llama.tar.gz" -C "$RUNNER_TEMP/llama" --strip-components=1
+
+      - name: Fetch the model
+        run: |
+          time curl -sSfL -o "$RUNNER_TEMP/model.gguf" "https://huggingface.co/${{ matrix.address }}"
+          echo "${{ matrix.sha256 }}  $RUNNER_TEMP/model.gguf" | sha256sum --check
+
+      # No token in this step: it runs a program and a model from outside.
+      - name: Write the texts
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          "$RUNNER_TEMP/llama/llama-server" -m "$RUNNER_TEMP/model.gguf" --host 127.0.0.1 --port 8080 \
+            -t 4 -c 4096 -np 1 --jinja > "$RUNNER_TEMP/server.log" 2>&1 &
+          for second in $(seq 180); do
+            if curl -sf http://127.0.0.1:8080/health > /dev/null; then echo "READY after ${second}s"; break; fi
+            sleep 1
+          done
+          python3 trial/run_model.py "${{ matrix.name }}" "$SETS" || { tail -50 "$RUNNER_TEMP/server.log"; exit 1; }

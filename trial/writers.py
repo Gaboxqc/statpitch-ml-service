@@ -59,28 +59,23 @@ def sheet(f: dict) -> str:
 def template(f: dict) -> str:
     club = {"home": f["home"], "away": f["away"]}
     if f["favourite"] == "neither":
-        first = (
+        text = [
             f"The model sees no clear favourite: {f['home_win']}% for {f['home']}, "
             f"{f['away_win']}% for {f['away']} and {f['draw']}% for a draw."
-        )
+        ]
     else:
         other = "away" if f["favourite"] == "home" else "home"
-        first = (
-            f"The model makes {club[f['favourite']]} the favourite with a "
-            f"{f[f['favourite'] + '_win']}% chance to win, against {f[other + '_win']}% for "
+        text = [
+            f"The model makes {club[f['favourite']]} the favourite: "
+            f"{f[f['favourite'] + '_win']}% to win, against {f[other + '_win']}% for "
             f"{club[other]} and {f['draw']}% for a draw."
-        )
-    text = [first]
-    if f["reasons"]:
-        lead = f["reasons"][0]["favours"]
-        second = "home" if lead == "away" else "away"
-        mine = [WORDS[r["signal"]] for r in f["reasons"] if r["favours"] == lead]
-        theirs = [WORDS[r["signal"]] for r in f["reasons"] if r["favours"] == second]
-        verb = "is" if len(mine) == 1 else "are"
-        text.append(f"The strongest points for {club[lead]} {verb} {_listed(mine)}."
-                    if len(mine) > 1 else f"The strongest point for {club[lead]} is {mine[0]}.")
-        if theirs:
-            does = "speaks" if len(theirs) == 1 else "speak"
-            said = _listed(theirs)
-            text.append(f"{said[0].upper()}{said[1:]} {does} for {club[second]}.")
+        ]
+    sides = list(dict.fromkeys(r["favours"] for r in f["reasons"]))
+    for n, side in enumerate(sides):
+        mine = _listed([WORDS[r["signal"]] for r in f["reasons"] if r["favours"] == side])
+        if n == 0:
+            text.append(f"What helps {club[side]} most: {mine}." if len(sides) > 1
+                        or len(f["reasons"]) > 1 else f"What helps {club[side]}: {mine}.")
+        else:
+            text.append(f"In favour of {club[side]}: {mine}.")
     return " ".join(text)

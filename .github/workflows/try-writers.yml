@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 90
     env:
       BUILD: b13800
-      SETS: practice
+      SETS: practice,read,more
     strategy:
       fail-fast: false
       matrix:

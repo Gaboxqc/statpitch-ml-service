@@ -35,13 +35,14 @@ EXAMPLE = {
     "home_goals": 1.1, "away_goals": 1.6, "home_form": {"scored": 1.3, "conceded": 1.4},
     "away_form": {"scored": 1.9, "conceded": 1.2},
     "reasons": [
-        {"signal": "odds", "favours": "away"}, {"signal": "home_advantage", "favours": "home"},
+        {"signal": "odds", "favours": "away"}, {"signal": "elo", "favours": "away"},
+        {"signal": "home_advantage", "favours": "home"},
     ],
 }
 EXAMPLE_TEXT = (
     "Bluehaven are the favourites with a 47% chance to win, against 27% for Redford and 26% "
-    "for a draw. What speaks for Bluehaven is that bookmakers' closing odds in past matches "
-    "rated them higher. Redford have the advantage of playing at home."
+    "for a draw. Bookmakers' closing odds in past matches and the Club Elo rating both speak "
+    "for Bluehaven. Redford have the advantage of playing at home."
 )
 
 

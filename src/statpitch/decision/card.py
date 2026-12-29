@@ -528,8 +528,6 @@ def build_card(
         return card, stats
 
     if slate:
-        slate, slate_index = _cap_per_day(card, slate, slate_index, config, stats)
-    if slate:
         _size_the_slate(card, slate, slate_index, config, stats)
 
     _fill_empty_days(card, config, stats)
@@ -624,48 +622,36 @@ def _model_priced_rows(
     return rows
 
 
-def _cap_per_day(
-    card: pd.DataFrame,
-    slate: list[staking.SlateBet],
-    slate_index: dict[str, int],
-    config,
-    stats: CardStats,
-) -> tuple[list[staking.SlateBet], dict[str, int]]:
-    """Keep only the best `max_per_day` candidates on each match date.
+def _cap_per_day(card: pd.DataFrame, config, stats: CardStats) -> None:
+    """Keep at most `max_per_day` stakes on each match date, and clear the rest.
 
     Ranked by the rule edge — the sharp book's disagreement with the best
     available quote — because that is the quantity the rule was measured on.
 
+    It runs after the stakes are calculated. It used to run before, and a pick
+    whose stake then came out under the minimum still used up a place, so a day
+    could show nothing while other picks had earned a stake.
+
     A cap rather than a floor, and it does not manufacture a selection on a day
     that has none: a day where nothing clears the threshold correctly produces
-    nothing. What it prevents is the opposite failure, a single day's slate
-    swallowing the matchday exposure cap and crowding out the days after it.
+    nothing.
     """
     limit = config.selection_rule.max_per_day
     if limit is None:
-        return slate, slate_index
+        return
 
-    ranked: dict[pd.Timestamp, list[tuple[float, staking.SlateBet]]] = {}
-    for bet in slate:
-        row = card.iloc[slate_index[bet.key]]
-        edge = row["rule_edge"]
-        ranked.setdefault(row["date"], []).append(
-            (float(edge) if pd.notna(edge) else 0.0, bet)
+    staked = card[card["stake_fraction"] > 0]
+    edges = staked["rule_edge"].astype(float).fillna(0.0)
+    for day, group in edges.groupby(staked["date"]):
+        beyond = group.sort_values(ascending=False, kind="stable").index[limit:]
+        if beyond.empty:
+            continue
+        card.loc[beyond, "stake_fraction"] = 0.0
+        stats.capped += len(beyond)
+        log.info(
+            "%s: %d staked pick(s) beyond the %d/day cap, keeping the best by "
+            "rule edge", pd.Timestamp(day).date(), len(beyond), limit,
         )
-
-    kept: list[staking.SlateBet] = []
-    for day in sorted(ranked):
-        best = sorted(ranked[day], key=lambda pair: -pair[0])[:limit]
-        kept.extend(bet for _, bet in best)
-        dropped = len(ranked[day]) - len(best)
-        if dropped:
-            log.info(
-                "%s: %d candidate(s) beyond the %d/day cap, keeping the best by "
-                "rule edge", pd.Timestamp(day).date(), dropped, limit,
-            )
-
-    stats.capped = sum(len(v) for v in ranked.values()) - len(kept)
-    return kept, {bet.key: slate_index[bet.key] for bet in kept}
 
 
 def _fill_empty_days(card: pd.DataFrame, config, stats: CardStats) -> None:
@@ -756,7 +742,7 @@ def _size_the_slate(
     config,
     stats: CardStats,
 ) -> None:
-    """Allocate across the whole slate at once, then write the fractions back.
+    """Allocate across the whole slate at once, then keep the best of each day.
 
     Solved jointly rather than bet by bet because sequential Kelly sizes each
     selection as though it were alone: a matchday holding three bets on the same
@@ -777,9 +763,10 @@ def _size_the_slate(
         if index is None:
             continue
         card.at[index, "stake_fraction"] = stake
-        if stake > 0:
-            card.at[index, "selection_basis"] = "rule"
+
+    _cap_per_day(card, config, stats)
 
     staked = card["stake_fraction"] > 0
+    card.loc[staked, "selection_basis"] = "rule"
     stats.staked = int(staked.sum())
     stats.total_exposure = float(card.loc[staked, "stake_fraction"].sum())

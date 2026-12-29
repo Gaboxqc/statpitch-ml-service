@@ -700,6 +700,10 @@ and a selection rule went live:
     max_per_day      3
     threshold        0.0
 
+Since 2026-12-29 the three are chosen after the stakes are calculated: the largest
+edges over Pinnacle among the picks that have a stake. Before, picks whose stake
+came out under the minimum still used up places.
+
 **Why it became possible.** §5's finding — +0.51% Friday-to-close CLV, t=+7.53
 clustered, five pre-break seasons, 7,790 matches — is defined on
 *Pinnacle-referenced* selections. §6 recorded the blocker: no free live feed

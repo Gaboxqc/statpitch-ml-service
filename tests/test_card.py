@@ -783,6 +783,65 @@ def test_staked_picks_come_first_in_the_three_places(config, proven):
     assert (shown["evidence"] == "experimental").sum() == 3 - len(staked)
 
 
+def _pinnacle_away(day, fixture, price):
+    """Give one match a shorter Pinnacle price: a bigger edge, the same stake."""
+    odds = day[2]
+    odds.loc[
+        (odds["fixture_id"] == fixture) & (odds["selection"] == "away"), "odds_pinnacle"
+    ] = price
+
+
+def test_a_pick_without_a_stake_does_not_use_up_a_place(config):
+    """On the 2026-12-29 prices the three biggest edges of the next day all came
+    out under the minimum stake, and three picks that had one stayed hidden."""
+    too_small = _day("ENG.PL", 3, 4.35)
+    for i in range(3):
+        _pinnacle_away(too_small, f"ENG.PL|{i}", 3.8)
+    picks = _build(
+        config, too_small, _day("ENG.PL", 1, 4.45, start=3), _day("POR.PRIMEIRA", 4, 4.5)
+    ).set_index("fixture_id")
+
+    too_small_picks = picks.loc[[f"ENG.PL|{i}" for i in range(3)]]
+    assert set(too_small_picks["grade"]) == {"C"}  # only the size of the stake stops them
+    assert (too_small_picks["stake_fraction"] == 0).all()
+    assert picks.loc["ENG.PL|3", "rule_edge"] < picks.loc["ENG.PL|0", "rule_edge"]
+    assert picks.loc["ENG.PL|3", "stake_fraction"] > 0
+    assert picks.loc["ENG.PL|3", "shown"]
+    shown = picks[picks["shown"]]
+    assert len(shown) == 3
+    assert (shown.loc[shown["evidence"] == "experimental", "stake_fraction"] == 0).all()
+
+
+def test_with_more_than_three_stakes_the_biggest_edges_stay(config):
+    day = _day("ENG.PL", 5, 4.45)
+    _pinnacle_away(day, "ENG.PL|0", 3.9)  # the smallest stake, and the biggest edge
+    card, stats = cb.build_card(*day, config, now=NOW)
+    picks = card[card["evidence"].notna()].set_index("fixture_id")
+    kept = ["ENG.PL|0", "ENG.PL|3", "ENG.PL|4"]
+    cut = ["ENG.PL|1", "ENG.PL|2"]
+
+    assert (picks.loc[kept, "stake_fraction"] > 0).all()
+    assert picks.loc[kept, "shown"].all()
+    assert (picks.loc[cut, "stake_fraction"] == 0).all()
+    assert not picks.loc[cut, "shown"].any()
+    assert picks.loc[cut, "selection_basis"].isna().all()
+    assert (stats.capped, stats.staked) == (2, 3)
+    assert stats.total_exposure == pytest.approx(picks.loc[kept, "stake_fraction"].sum())
+
+
+def test_the_three_places_are_counted_for_each_day(config):
+    first, second = _day("ENG.PL", 4, 4.45), _day("ENG.PL", 4, 4.45, start=4)
+    second[0]["date"] = pd.Timestamp("2026-08-25")
+    picks = _build(config, first, second)
+    assert picks[picks["stake_fraction"] > 0].groupby("date").size().tolist() == [3, 3]
+
+
+def test_a_day_without_any_stake_stays_empty(config):
+    picks = _build(config, _day("ENG.PL", 3, 4.35))
+    assert len(picks) == 3
+    assert not picks["shown"].any()
+
+
 def test_a_stake_is_the_kelly_formula_times_the_grade_and_lambda(config):
     """Design §6.5 step 3, on every pick, and also with two picks on one match."""
     fixtures, predictions, odds = _day("ENG.PL", 2, 4.45)

@@ -49,6 +49,7 @@ python -m statpitch.ops.jobs settle_ledger
 | [`promote-model.yml`](../.github/workflows/promote-model.yml) | by hand | `models/live.json`, predictions; the live label in MLflow |
 | [`settle-ledger.yml`](../.github/workflows/settle-ledger.yml) | `0 4 * * *` | `data/bet_ledger.jsonl` |
 | [`flag-card.yml`](../.github/workflows/flag-card.yml) | after `capture-odds.yml` | `data/bet_ledger.jsonl` |
+| [`write-explanations.yml`](../.github/workflows/write-explanations.yml) | after every job that changes the predictions | `data/live/explanations/` |
 | [`ci.yml`](../.github/workflows/ci.yml) | on push / PR | nothing |
 | [`health-check.yml`](../.github/workflows/health-check.yml) | after a failed job, and `20 14 * * *` | GitHub issues |
 
@@ -119,6 +120,17 @@ blank, and accuracy against the closing odds that got worse by more than chance.
 - **A new workflow** must be added to `JOBS` in `ops/health.py` and to the list in
   `health-check.yml`. A test fails until it is.
 - **If the health check itself breaks,** only GitHub's own e-mail says so.
+
+### The written explanations
+
+*Write explanations* lets Gemma write about the matches of the next three days. Its run
+summary lists every text, the rejected ones first, for reading a sample by hand.
+
+- **To switch the AI model off:** Actions, *Write explanations*, "Disable workflow". Match
+  pages show the template once a text's numbers change or its match is over. The health
+  check keeps an issue open until the job is back.
+- **A bad text got through:** make `problems` in `models/explanation.py` reject it. The API
+  checks every text again when it starts, so it is gone with that deploy.
 
 ### Two operational facts worth knowing
 

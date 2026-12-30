@@ -235,6 +235,8 @@ JOBS = (
         "The current model stays live. Predictions keep working."),
     Job(ML_REPO, "fetch-club-elo.yml", "Fetch Club Elo", DAILY,
         "Club Elo ratings would not come back by themselves once their source recovers."),
+    Job(ML_REPO, "write-explanations.yml", "Write explanations", DAILY,
+        "Match pages show the fixed template instead of a text by the AI model."),
     Job(ML_REPO, "promote-model.yml", "Promote a model", None,
         "The model you chose may not be live, or MLflow may name another one."),
     Job(ML_REPO, "ci.yml", "CI", None,

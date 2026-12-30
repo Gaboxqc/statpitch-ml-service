@@ -241,7 +241,9 @@ week or two old, treat kickoff times as provisional.
   "prediction_source": "fitted_goal_model",
   "prediction_model_version": "goals-20260813-bb07c99e",
   "prediction": { /* the prediction object, §5.2 */ },
-  "explanation": { /* §5.3 */ }
+  "explanation": { /* §5.3 */ },
+  "explanation_text": "The model makes Atlético de Madrid the favourite: 73% to win…",
+  "explanation_source": "template"
 }
 ```
 
@@ -280,8 +282,8 @@ identity — which is what makes re-syncing safe.
 identity rather than appearing as a new fixture plus a vanished one. Use it as your
 primary key. `date` is an attribute that can change.
 
-`prediction`, `prediction_source`, `prediction_model_version` and `explanation`
-appear only when `include_predictions=true`.
+`prediction`, `prediction_source`, `prediction_model_version`, `explanation`,
+`explanation_text` and `explanation_source` appear only when `include_predictions=true`.
 
 ---
 
@@ -447,6 +449,18 @@ GET /simulate/UEFA.UCL?teams=Arsenal,Real%20Madrid,Bayern,Inter&runs=10000
 Sorted by win probability.
 
 ---
+
+### The written explanation
+
+`explanation_text` says in two or three sentences why the model prefers an outcome.
+It repeats this reply's chances as whole percentages, and only the reasons in
+`explanation.reasons`. Plain text: never render it as HTML.
+
+- `explanation_source` is `llm` when the AI model wrote it, which a page should say,
+  and `template` for the fixed sentences used otherwise.
+- The texts are written once a day for the next three days. Each is checked against the
+  current numbers when the API starts, so an outdated one is replaced by the template.
+- Both are `null` for a match without precomputed reasons.
 
 ### Explanations
 

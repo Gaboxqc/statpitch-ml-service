@@ -107,7 +107,7 @@ Today the settled bets and results are for Pro accounts only.
 |---|---|
 | `predictions/YYYY-MM.jsonl` | fixture, competition, kickoff, saved at, model version, home/draw/away probabilities |
 | `scores/YYYY-MM.jsonl` | fixture, competition, kickoff, model version, predicted at, scored at, score, result, log loss, Brier, closing probabilities, closing source, method that removed the margin, market log loss |
-| `explanations.jsonl` | fixture, model version, text, source (`llm` or `template`), rejection reason |
+| `explanations/YYYY-MM.jsonl` | fixture, model version, written at, which AI model, question id, text, rejection reason (null when right). The template isn't stored: the API writes it from the current numbers |
 
 - Rows are only added. The prediction that counts is the last one saved before kickoff.
 - The last row of a match in `scores/` counts. A correction adds a row, and a row marked `withdrawn` takes the score back.
@@ -120,7 +120,7 @@ Today the settled bets and results are for Pro accounts only.
 **gabox-api, additive migrations, each with the task that needs it**
 - new table `statpitch_performance` (task 14): scope and key (the total, a competition or a model version), matches, model and market log loss, Brier, gap to the market, margin of error, minimum reached, updated at.
 - new table `statpitch_pick_performance` (task 17): one row for Proven and one for Experimental, with the pick results from `/performance`. A table of its own because it holds other numbers than the one above.
-- `statpitch_selection.evidence` and `.shown` (task 17) and `statpitch_fixture.explanation_text`, all nullable
+- `statpitch_selection.evidence` and `.shown` (task 17) and `statpitch_fixture.explanation_text` and `.explanation_source` (task 26), all nullable
 - `statpitch_settled_bet` allows two different picks on one match (task 17). Before, the second was never settled.
 
 ## 5. API contracts
@@ -135,14 +135,14 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 
 **gabox-api (Vercel)**
 - `GET /statpitch/performance`: public, totals only
-- existing pick and fixture routes gain the same new fields, behind today's tier rules
+- existing pick and fixture routes gain the same new fields, behind today's tier rules. The written explanation comes with the three chances it repeats: Pro, a match a free account has unlocked, and the Match of the Day. Never on a locked match (Gabox, 2026-12-29)
 - `/statpitch/bets/today`: experimental picks come in a list of their own, `experimental`. `bets`, `count` and `total_exposure` stay about picks with a stake, so nobody takes one for a recommendation. `prices_checked` counts today's outcomes with a real bookmaker price.
 - `/statpitch/stats` and `/statpitch/ledger`: a fourth series, `experimental`, with the settled Experimental picks that were shown. Never added to `rule`.
 
 **Website**
 - Track Record: public totals, with Proven and Experimental shown separately
 - Bets: a Proven or Experimental label on every pick, the Experimental ones in a section of their own without a stake, and "No bet today" when there is none
-- Match page: the written explanation, shown as plain text
+- Match page: the written explanation, shown as plain text, with "Written by AI from the model's numbers." under a text by the AI model
 
 ## 6. Main flows
 
@@ -151,7 +151,7 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 **Picks:** save prices → apply the Pinnacle rule to every competition → label each pick → save all, show the best 3 → settle against the closing price.
 **Credits (estimate):** 338 to 461 of 500 a month, replayed on real kickoff times of 16 competitions (April and September 2026 to January 2027): 156 to 226 for the daily check and 182 to 235 for prices near kickoff. The first estimate, 310, was too low. To stay inside the limit, over/under and handicap prices are no longer fetched. The rule doesn't use them, but the site's "best overall bet" would lose real prices for those markets.
 
-**Explanations:** give the model only that match's facts → it writes 2 to 3 sentences → the checker compares the text with the facts → anything wrong means the template is used.
+**Explanations:** give the model only that match's facts → it writes 2 to 3 sentences → the checker compares the text with the facts → anything wrong means the template is used. This runs after every job that changes the predictions, for the matches of the next three days. The API checks each saved text again when it starts, because the chances change with every result: after one day, 9 of 13 matches had other whole percentages.
 **The checker** (`models/explanation.py`) allows instead of forbidding. A text may contain the two clubs, their chances, the reasons in the facts and a short list of ordinary words; any other word or number rejects it. Each percentage must belong to the club or draw it stands with, the favourite must be right, and each reason must speak for the club the facts give it to. Comparing only numbers and club names, as first planned, would have let through 12 wrong texts of the trial.
 **Limit of the checker:** it doesn't notice a fact that was left out, it doesn't judge "clear" or "slight" favourites, and it can't tell whether the facts are right. It also rejects a correct text with an unusual word. The word list fits this prompt and this AI model; a new one needs the list looked at again.
 
@@ -165,7 +165,7 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 | Odds key missing or credits used up | "No bet today" with the reason | Alert |
 | ESPN changes or fails | Last known fixtures; results arrive late | Alert at the next check |
 | Club name not recognised | The match is left out | Listed in the alert; never guessed |
-| Explanation model fails | Template text | Counted in the daily report |
+| Explanation model fails | Template text | The job turns red, and the health check opens an issue. Also when most texts are rejected |
 | Render asleep | The site shows its stored copy | Normal |
 
 ## 8. Access and security

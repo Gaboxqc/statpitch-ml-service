@@ -101,6 +101,7 @@ docs/05_Gaps_and_Plan.md  The three blockers on bets, and the plan to clear them
 docs/MODEL_CARD.md     What was measured, what failed, and what it means
 docs/DEPLOYMENT.md     Scheduled jobs, Render blueprint, and the free-tier limits
 render.yaml            Free-plan blueprint; read-only, serving deps only
+Dockerfile             The same API in a container, for a laptop and CI
 .github/workflows/     CI and the scheduled jobs (docs/DEPLOYMENT.md)
 tests/                 Offline; no test touches the network
 ```
@@ -180,6 +181,17 @@ New versions are called `statpitch-<date>-<commit>`. Those trained before
 
 Keep the version equal to `mlflow-skinny` in `requirements.txt`: a newer screen asks to change the
 database, and the job could then no longer write to it.
+
+## Run the API with Docker
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:8001/docs. It needs only
+[Docker](https://docs.docker.com/get-started/get-docker/), no Python and no keys.
+Stop it with Ctrl+C. The data is copied into the image, so run the same command
+again after `git pull`.
 
 ## Current state
 

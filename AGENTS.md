@@ -16,7 +16,7 @@ CI also scans all three repos for vulnerable packages and leaked secrets (the `s
 
 ML package versions: edit `requirements.in`, then regenerate the lists with the commands at its top. Never edit `requirements*.txt` by hand.
 
-Run the ML API: `STATPITCH_READ_ONLY=1 uvicorn statpitch.serving.app:app`. Run gabox-api: `uvicorn main:app --reload`.
+Run the ML API: `STATPITCH_READ_ONLY=1 uvicorn statpitch.serving.app:app`, or `docker compose up --build` for port 8001. Run gabox-api: `uvicorn main:app --reload`.
 
 ## How we work
 

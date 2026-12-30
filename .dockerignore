@@ -1,0 +1,16 @@
+# Leave everything out, then name what the API needs. A file with keys, such as
+# .env, can then never end up in the image because someone forgot to list it.
+*
+!pyproject.toml
+!requirements.in
+!requirements-serving.txt
+!src
+!data
+
+# Inside those folders: what .gitignore also leaves out.
+**/__pycache__
+**/*.egg-info
+data/raw
+data/cache
+data/processed/elo_shards
+data/processed/features.parquet

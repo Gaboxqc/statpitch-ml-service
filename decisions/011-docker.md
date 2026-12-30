@@ -10,4 +10,4 @@
 
 **The data is copied into the image,** as Render does with each deploy. After `git pull`, the same command builds a new one in seconds.
 
-**The check reads the answer of `/health`, not only its status.** In a trial, `/health` still answered 200 and "ok" without the club ratings, and even `ready: true` without the predictions. Render and gabox-api use that route, so it stays as it is.
+**The check reads the answer of `/health`, not only its status.** In a trial, `/health` still answered 200 and "ok" without the club ratings, and even `ready: true` without the predictions. Render and gabox-api use that route, so it stays as it is. With this check, CI failed on a test branch each time one thing was taken away: [the club ratings](https://github.com/Gaboxqc/statpitch-ml-service/actions/runs/52659070330), [the predictions](https://github.com/Gaboxqc/statpitch-ml-service/actions/runs/52659441518) and [a Python package](https://github.com/Gaboxqc/statpitch-ml-service/actions/runs/52659805777).

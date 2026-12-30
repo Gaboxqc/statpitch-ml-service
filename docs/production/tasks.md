@@ -100,7 +100,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 ## G. Finish (R7)
 
-- [ ] **27. Docker for the ML API.**
+- [x] **27. Docker for the ML API** ([PR 115](https://github.com/Gaboxqc/statpitch-ml-service/pull/115)). Render keeps its own setup ([decision 011](../../decisions/011-docker.md)).
   *Done when* one command starts it and CI checks that `/health` answers.
 - [ ] **28. Three bug write-ups** for interviews: cause, impact, fix.
   *Done when* each links to its commit or data, and you can explain it without notes.

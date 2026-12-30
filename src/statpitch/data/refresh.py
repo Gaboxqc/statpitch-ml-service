@@ -6,17 +6,20 @@ the results they were all waiting for.
 
 Each source fails on its own. football-data.co.uk is required, because without
 league results there is nothing to refresh. The cups (ESPN and openfootball) and
-Understat's xG improve the features and are reported when missing, not fatal.
+the xG in the league files improve the features and are reported when missing, not
+fatal.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import pandas as pd
 
-from statpitch.data import espn, football_data, openfootball, store, understat
+from statpitch import taxonomy
+from statpitch.data import espn, football_data, openfootball, store
 from statpitch.data.http import FetchError
 
 log = logging.getLogger(__name__)
@@ -54,9 +57,13 @@ def refresh(season: int | None = None) -> RefreshReport:
     if not odds.empty:
         report.added["closing_odds"] = store.write_season("closing_odds", odds)
 
-    for table, step in (("cups", _refresh_cups), ("match_xg", _refresh_xg)):
+    steps: dict[str, Callable[[], int]] = {
+        "cups": lambda: _refresh_cups(season, report),
+        "match_xg": lambda: _refresh_xg(files, matches),
+    }
+    for table, step in steps.items():
         try:
-            report.added[table] = step(season, report)
+            report.added[table] = step()
         except Exception as exc:
             log.exception("refresh: %s failed", table)
             report.problems.append(f"{table} not refreshed: {exc}")
@@ -110,15 +117,17 @@ def _espn_results(season: int, report: RefreshReport) -> dict[str, pd.DataFrame]
     return fetched
 
 
-def _refresh_xg(season: int, report: RefreshReport) -> int:
-    fetched = understat.fetch_all(first_season=season, last_season=season)
-    if fetched.empty:
-        raise understat.UnderstatError(f"no xG for {season}")
-    # The club map is voted on by fixture identity, so it needs the full history:
-    # three weeks of a new season cannot corroborate a promoted club's name.
-    history = store.combine(store.load("understat"), fetched)
-    matches = store.load("matches")
-    names, _ = understat.derive_name_map(history, matches)
-    joined = understat.attach_to_matches(fetched, matches, name_map=names)
-    store.write_season("understat", fetched, key="understat_id")
-    return store.write_season("match_xg", joined)
+def _refresh_xg(files: list[football_data.SeasonFile], matches: pd.DataFrame) -> int:
+    """This season's xG, from the files the results came from.
+
+    Up to 2025/26 it is Understat's, which went offline in November 2026. Only the
+    leagues Understat covered are read. The files have xG for the other three as
+    well, but the model never learned what to do with it there.
+    """
+    learned = {c.competition_id for c in taxonomy.registry() if c.understat_code}
+    xg = football_data.expected_goals(
+        [f for f in files if f.competition_id in learned], matches
+    )
+    if xg.empty:
+        raise football_data.IngestError("the league files have no xG")
+    return store.write_season("match_xg", xg)

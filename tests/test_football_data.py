@@ -443,6 +443,12 @@ def test_a_non_csv_file_is_skipped_with_a_sentence_not_a_stack_trace(tmp_path, c
     assert "D1.csv" in caplog.text
 
 
+def test_such_a_file_has_no_odds_and_no_xg(tmp_path, modern):
+    page = _season_file(tmp_path, "D1.csv", "<html><body>Multiple Choices</body></html>", 2026)
+    assert fd.parse_odds(page).empty
+    assert fd.expected_goals([page], fd.parse_matches(modern)).empty
+
+
 def test_such_a_file_does_not_break_a_whole_build(tmp_path):
     """One unparseable division must not cost the other four."""
     bad = tmp_path / "D1.csv"

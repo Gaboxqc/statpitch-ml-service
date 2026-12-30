@@ -268,6 +268,9 @@ _STAT_COLUMNS = {
     "HR": "home_reds", "AR": "away_reds",
 }
 
+#: Expected goals. The files have them from 2026/27 on, for every league.
+_XG_COLUMNS = {"HxG": "home_xg", "AxG": "away_xg"}
+
 
 class IngestError(RuntimeError):
     pass
@@ -686,6 +689,40 @@ def _panel_prices(
     )
 
 
+def _with_match_ids(sf: SeasonFile) -> tuple[pd.DataFrame, pd.Series]:
+    """The file's rows and the match each one describes.
+
+    `parse_matches` drops rows, so whatever else is read from the file is joined on
+    the match and not on its position.
+    """
+    raw = _drop_foreign_divisions(_read_raw(sf.path), sf)
+    if raw.empty or "Date" not in raw.columns:  # `parse_matches` says why
+        return pd.DataFrame(), pd.Series(dtype="string")
+    keyed = pd.DataFrame(index=raw.index)
+    keyed["date"] = _parse_dates(raw["Date"])
+    keyed["home_team"] = raw["HomeTeam"].map(normalise_team)
+    keyed["away_team"] = raw["AwayTeam"].map(normalise_team)
+    keyed = keyed[keyed["date"].notna()]
+    return raw.loc[keyed.index], _match_ids(keyed, sf.competition_id)
+
+
+def expected_goals(season_files: list[SeasonFile], matches: pd.DataFrame) -> pd.DataFrame:
+    """Both clubs' xG for each of `matches` that has it. Empty if none does."""
+    frames = []
+    for sf in season_files:
+        raw, match_ids = _with_match_ids(sf)
+        if raw.empty:
+            continue
+        frame = pd.DataFrame({"match_id": match_ids})
+        for src, dst in _XG_COLUMNS.items():
+            frame[dst] = _num(raw, src).astype(float)
+        frames.append(frame.dropna())
+    if not frames or matches.empty:
+        return pd.DataFrame(columns=["match_id", *_XG_COLUMNS.values()])
+    found = pd.concat(frames, ignore_index=True).drop_duplicates("match_id")
+    return found[found["match_id"].isin(matches["match_id"])].reset_index(drop=True)
+
+
 def parse_odds(sf: SeasonFile, matches: pd.DataFrame | None = None) -> pd.DataFrame:
     """One division-season CSV -> tidy odds rows.
 
@@ -694,24 +731,13 @@ def parse_odds(sf: SeasonFile, matches: pd.DataFrame | None = None) -> pd.DataFr
     sum its implied probabilities, and a tidy table makes that a groupby instead of
     a hand-maintained list of 120 column names.
     """
-    raw = _drop_foreign_divisions(_read_raw(sf.path), sf)
+    raw, match_ids = _with_match_ids(sf)
     if raw.empty:
         return pd.DataFrame()
 
     matches = parse_matches(sf) if matches is None else matches
     if matches.empty:
         return pd.DataFrame()
-
-    # parse_matches drops rows; re-derive the key on the raw frame and join on it
-    # so odds land on the right match rather than on a positional guess.
-    keyed = pd.DataFrame(index=raw.index)
-    keyed["date"] = _parse_dates(raw["Date"])
-    keyed["home_team"] = raw["HomeTeam"].map(normalise_team)
-    keyed["away_team"] = raw["AwayTeam"].map(normalise_team)
-    valid = keyed["date"].notna()
-    keyed = keyed[valid]
-    raw = raw[valid]
-    keyed["match_id"] = _match_ids(keyed, sf.competition_id)
 
     known = set(matches["match_id"])
     n_books = _count_quoting_books(raw)
@@ -725,7 +751,7 @@ def parse_odds(sf: SeasonFile, matches: pd.DataFrame | None = None) -> pd.DataFr
                 if selection == "_line":
                     continue
                 block = pd.DataFrame(index=raw.index)
-                block["match_id"] = keyed["match_id"]
+                block["match_id"] = match_ids
                 block["snapshot"] = snapshot
                 block["market"] = market
                 block["selection"] = selection

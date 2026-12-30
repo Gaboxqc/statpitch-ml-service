@@ -79,10 +79,7 @@ SOURCES = {
         "Expected goals (xG)",
         "The model works with old xG. Over a whole season that made it slightly worse, "
         "or no worse than chance.",
-        "Open the last run of [Refresh results]"
-        f"(https://github.com/{ML_REPO}/actions/workflows/refresh-results.yml) and look for "
-        "\"understat\". Either `data/understat.py` needs a fix, or the model should stop "
-        "using xG.",
+        _FOOTBALL_DATA,
     ),
 }
 

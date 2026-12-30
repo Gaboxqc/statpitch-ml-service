@@ -233,7 +233,7 @@ def test_a_cup_tie_is_left_for_later():
 def run(tmp_path, monkeypatch):
     monkeypatch.setenv("STATPITCH_DATA", str(tmp_path))
     shutil.copy(ROOT / "data" / "decision_config.json", tmp_path)
-    season = tmp_path / "processed" / "season"
+    season = tmp_path / "processed" / "season" / "2026"
     season.mkdir(parents=True)
     result().to_parquet(season / "matches_clean.parquet")
     closing().to_parquet(season / "closing_odds.parquet")

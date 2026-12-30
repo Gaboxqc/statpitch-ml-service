@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
+from statpitch import taxonomy
 from statpitch.data import espn, football_data, openfootball, refresh, store
 from statpitch.data.http import FetchError
+from statpitch.ops import jobs
 
 
-def _matches(n: int) -> pd.DataFrame:
+def _matches(n: int, season: int = 2026) -> pd.DataFrame:
     return pd.DataFrame(
         {
-            "match_id": [f"m{i}" for i in range(n)],
+            "match_id": [f"{season}-m{i}" for i in range(n)],
             "competition_id": "ENG.PL",
-            "season": "2026-2027",
-            "date": pd.date_range("2026-08-15", periods=n),
+            "season": f"{season}-{season + 1}",
+            "date": pd.date_range(f"{season}-08-15", periods=n),
             "home_team": "Arsenal",
             "away_team": "Chelsea",
             "home_goals": 1,
@@ -26,6 +30,7 @@ def _matches(n: int) -> pd.DataFrame:
 
 @pytest.fixture
 def sources(tmp_path, monkeypatch):
+    taxonomy.registry()  # read once, before the data folder below hides its file
     monkeypatch.setenv("STATPITCH_DATA", str(tmp_path))
     state = {"matches": _matches(3)}
 
@@ -72,6 +77,67 @@ def test_a_truncated_download_cannot_delete_results(sources):
 )
 def test_the_season_turns_over_in_july(today, season):
     assert refresh.current_season(pd.Timestamp(today)) == season
+
+
+# --- a new season --------------------------------------------------------------
+
+def test_the_first_results_of_a_season_delete_nothing_of_the_last(sources, monkeypatch):
+    """Until December 2026 they replaced all of it, and the job stayed green."""
+    monkeypatch.setattr(espn, "Clubs", lambda: None)
+    monkeypatch.setattr(openfootball, "build_all", lambda _: pd.DataFrame())
+    for season, n in ((2026, 5), (2027, 2)):
+        played = _matches(n, season)
+        ids = played[["match_id"]]
+        cup = _results("UEFA.UCL", n, season=season)
+        file = football_data.SeasonFile("ENG.PL", "E0", season, Path("E0.csv"))
+        monkeypatch.setattr(football_data, "download_all", lambda f=file, **_: [f])
+        monkeypatch.setattr(
+            football_data, "build", lambda _, m=played, o=ids: (m, o.assign(snapshot="close"))
+        )
+        monkeypatch.setattr(
+            football_data, "expected_goals", lambda *_, x=ids: x.assign(home_xg=1.0, away_xg=0.5)
+        )
+        monkeypatch.setattr(
+            espn, "read", lambda competition_id, *_, c=cup, **__: espn.Reading(
+                played=c if competition_id == "UEFA.UCL" else pd.DataFrame()
+            )
+        )
+        refresh.refresh(season)
+    for table in ("matches", "closing_odds", "match_xg", "cups"):
+        held = store.load(table)["match_id"].str.extract(r"(20\d\d)")[0]
+        assert held.value_counts().to_dict() == {"2026": 5, "2027": 2}, table
+
+
+def test_a_season_without_files_yet_is_no_failure_and_the_cups_go_on(sources, monkeypatch):
+    refresh.refresh(2026)
+    sources["matches"] = pd.DataFrame()
+    monkeypatch.setattr(refresh, "current_season", lambda: 2027)
+    monkeypatch.setattr(espn, "Clubs", lambda: None)
+    monkeypatch.setattr(espn, "read", lambda *_, **__: espn.Reading())
+    monkeypatch.setattr(
+        openfootball, "build_all", lambda _: _results("ENG.FA_CUP", 2, season=2027)
+    )
+    result = jobs.refresh_results()
+    assert result.ok
+    assert result.counts == {"cups": 2}
+    assert "no league has 2027/2028 results yet" in result.warnings
+    assert result.reason == "results now run through 2026-08-17"
+    assert len(store.load("matches")) == 3
+
+
+def test_files_that_disappear_during_a_season_are_a_failure(sources):
+    refresh.refresh(2026)
+    sources["matches"] = pd.DataFrame()
+    with pytest.raises(football_data.IngestError):
+        refresh.refresh(2026)
+
+
+def test_files_that_cannot_be_read_are_a_failure_in_july_too(sources, monkeypatch):
+    refresh.refresh(2026)
+    sources["matches"] = pd.DataFrame()
+    monkeypatch.setattr(football_data, "download_all", lambda **_: ["an error page"])
+    with pytest.raises(football_data.IngestError):
+        refresh.refresh(2027)
 
 
 # --- xG -----------------------------------------------------------------------
@@ -124,10 +190,13 @@ def test_a_league_the_model_never_had_xg_for_gets_none(league_files):
 
 # --- the cups -----------------------------------------------------------------
 
-def _results(competition_id: str, n: int, source: str = "espn") -> pd.DataFrame:
+def _results(
+    competition_id: str, n: int, source: str = "espn", season: int = 2026
+) -> pd.DataFrame:
     return pd.DataFrame({
-        "match_id": [f"{competition_id}|{i}" for i in range(n)],
-        "competition_id": competition_id, "season": "2026-2027", "season_start_year": 2026,
+        "match_id": [f"{competition_id}|{season}|{i}" for i in range(n)],
+        "competition_id": competition_id, "season": f"{season}-{season + 1}",
+        "season_start_year": season,
         "home_goals": 1, "away_goals": 0, "source": source,
     })
 

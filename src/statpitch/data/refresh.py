@@ -5,9 +5,9 @@ already: a monthly retrain, a promotion gate, weekly predictions. Nothing fetche
 the results they were all waiting for.
 
 Each source fails on its own. football-data.co.uk is required, because without
-league results there is nothing to refresh. The cups (ESPN and openfootball) and
-the xG in the league files improve the features and are reported when missing, not
-fatal.
+league results there is nothing to refresh, except before a season's first match.
+The cups (ESPN and openfootball) and the xG in the league files improve the
+features and are reported when missing, not fatal.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def current_season(today: pd.Timestamp | None = None) -> int:
 
 
 def refresh(season: int | None = None) -> RefreshReport:
-    """Update every season file. Raises only when league results cannot be had."""
+    """Update this season's files. Raises only when league results cannot be had."""
     season = current_season() if season is None else season
     report = RefreshReport(season=season)
 
@@ -50,7 +50,7 @@ def refresh(season: int | None = None) -> RefreshReport:
     matches, odds = football_data.build(files)
     if not files and _not_started(season):
         # The site says that no league has a file yet, which is so from 1 July to the
-        # first weekend of August. The cups start earlier, so they still go on.
+        # first weekend of August. Failing would also stop the daily predictions.
         report.problems.append(f"no league has {season}/{season + 1} results yet")
         report.latest_result = str(store.load("matches")["date"].max().date())
         _run({"cups": lambda: _refresh_cups(season, report)}, report)

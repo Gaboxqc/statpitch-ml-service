@@ -125,7 +125,9 @@ def test_serving_uses_the_same_versions_as_the_jobs():
 @pytest.mark.parametrize("path", sorted(WORKFLOWS.glob("*.yml")), ids=lambda p: p.name)
 def test_every_workflow_installs_only_the_pinned_list(path):
     installs = re.findall(r"pip install (.+)", path.read_text(encoding="utf-8"))
-    assert installs == ["-r requirements.txt", "-e . --no-deps"]
+    # Once per job of the workflow that installs anything.
+    assert installs
+    assert installs == ["-r requirements.txt", "-e . --no-deps"] * (len(installs) // 2)
 
 
 def test_render_names_a_full_python_version(render):
@@ -228,6 +230,7 @@ def test_the_flag_can_tighten_but_not_loosen(tmp_path, monkeypatch):
 COMMITTING_WORKFLOWS = [
     "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml", "capture-odds.yml",
     "refresh-results.yml", "retrain.yml", "closing-odds.yml", "promote-model.yml",
+    "write-explanations.yml",
 ]
 
 
@@ -235,7 +238,7 @@ COMMITTING_WORKFLOWS = [
     "name",
     ["ci.yml", "flag-card.yml", "settle-ledger.yml", "refresh-fixtures.yml",
      "capture-odds.yml", "refresh-results.yml", "retrain.yml", "closing-odds.yml",
-     "promote-model.yml", "health-check.yml"],
+     "promote-model.yml", "health-check.yml", "write-explanations.yml"],
 )
 def test_every_workflow_pins_a_python_version(name):
     assert 'python-version: "3.11"' in _workflow(name)
@@ -395,6 +398,35 @@ def test_a_failed_odds_purchase_keeps_the_free_prices_and_still_turns_the_job_re
     assert "git commit -m" not in last
 
 
+# --- the written explanations -----------------------------------------------------
+
+def test_the_ai_model_runs_where_nothing_can_be_written():
+    """A program and a model from outside run there, on a machine with our token."""
+    text = _workflow("write-explanations.yml")
+    write, save = text.split("\njobs:\n")[1].split("\n  save:\n")
+    assert "permissions:\n  contents: read\n" in text.split("\njobs:\n")[0]
+    assert "llama-server" in write and "llama-server" not in save
+    assert "persist-credentials: false" in write
+    assert ": write" not in write and "secrets." not in text
+    assert save.index("write_explanations.py save") < save.index("git commit -m")
+
+
+def test_the_ai_model_and_its_program_are_checked_before_they_run():
+    write = _workflow("write-explanations.yml").split("\n  save:\n")[0]
+    assert write.count("sha256sum --check") == 2
+    assert write.rindex("sha256sum --check") < write.index('llama/llama-server"')
+
+
+def test_texts_are_written_after_every_job_that_changes_the_predictions():
+    changing = {
+        re.search(r"^name: (.+)$", text, re.M).group(1)
+        for p in WORKFLOWS.glob("*.y*ml")
+        if "data/processed/predictions.parquet" in (text := p.read_text(encoding="utf-8"))
+    }
+    listed = re.search(r"workflows: \[(.+)\]", _workflow("write-explanations.yml")).group(1)
+    assert set(listed.split(", ")) == changing
+
+
 # --- the health check -----------------------------------------------------------
 
 def _other_workflows() -> dict[str, str]:
@@ -420,8 +452,9 @@ def test_every_scheduled_job_has_a_limit_that_fits_its_schedule():
             continue
         cron = re.search(r'cron: "(.+?)"', texts[job.file])
         if cron is None:
-            # Flag card has no schedule of its own: it follows a daily job.
-            assert job.every == (health.DAILY if job.file == "flag-card.yml" else None)
+            # These have no schedule of their own: they follow a daily job.
+            follows = job.file in ("flag-card.yml", "write-explanations.yml")
+            assert job.every == (health.DAILY if follows else None)
             continue
         _, _, day, _, weekday = cron.group(1).split()
         expected = (
@@ -505,7 +538,7 @@ def test_every_job_that_changes_predictions_saves_them_first():
 
 def test_every_job_that_adds_to_the_record_checks_it_before_committing():
     jobs = [t for p in WORKFLOWS.glob("*.y*ml") if "git add data/live" in (t := p.read_text())]
-    assert len(jobs) == 5
+    assert len(jobs) == 6
     for text in jobs:
         assert text.index("check_append_only.py --uncommitted") < text.index("git commit -m")
 

@@ -99,6 +99,11 @@ def scores_dir() -> Path:
     return data_root() / "live" / "scores"
 
 
+def explanations_dir() -> Path:
+    """Texts the AI model wrote about matches, one file a month, only added to."""
+    return data_root() / "live" / "explanations"
+
+
 def card_file() -> Path:
     """Today's graded selections, built offline by `scripts/build_card.py`.
 

@@ -33,3 +33,7 @@ Three models wrote 100 texts each about the same coming matches, on GitHub's fre
 **Pick: B.** A dull but true text costs little, a false one costs trust.
 
 **Test:** the rules were written after reading Gemma's first 110 texts, so Gemma wrote 100 more about other matches ([run](https://github.com/Gaboxqc/statpitch-ml-service/actions/runs/52624228263)). The limits, set before: no wrong text passes, and at most 5 correct ones are rejected. Result: none and 1. All 100 texts were right.
+
+**Publishing, 2026-12-30 (task 26): a text is judged when it is shown, not when it is written.** The API checks every saved text against today's numbers and falls back to the template, so an outdated text needs no clean-up, and a stricter checker also works on old texts. The template is never stored. Gemma and llama.cpp run in a job whose token can't write; a second job checks the texts and saves them.
+
+**Who reads them, decided by Gabox on 2026-12-29:** everyone who sees the three chances, so also a free account on a match it unlocked. The requirements promised that and the design said Pro only.

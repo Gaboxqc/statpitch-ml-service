@@ -1,0 +1,156 @@
+name: Write explanations
+
+# Gemma writes two or three sentences about each match of the next three days
+# (decision 008). It runs after every job that changes the predictions, because a
+# text repeats their numbers. Matches whose text is still right are skipped.
+#
+# To switch the AI model off, disable this workflow on the Actions page. The site
+# then shows the fixed template, and the health check keeps an issue open as a
+# reminder.
+on:
+  workflow_run:
+    workflows: [Refresh results, Refresh fixtures, Retrain, Promote a model]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: explanations
+  cancel-in-progress: false
+
+jobs:
+  # A program and a model from outside run in this job, so its token can't write and
+  # isn't left on the disk.
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      count: ${{ steps.questions.outputs.count }}
+    steps:
+      # The branch as it is now, not the commit the other job started from.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+
+      - name: Find the matches to write about
+        id: questions
+        run: python scripts/write_explanations.py questions "$RUNNER_TEMP/questions.json"
+
+      # The version and file tested in tasks 24 and 25. Another one needs a new test.
+      - name: Fetch llama.cpp and Gemma
+        if: steps.questions.outputs.count != '0'
+        env:
+          BUILD: b13800
+          BUILD_SHA256: 7c3d012802bdb004a4b0a07fdd750e6aff465504d827337c91697bec0888aa08
+          MODEL: google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf
+          MODEL_SHA256: 676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee
+        run: |
+          set -euo pipefail
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/llama.tar.gz" "https://github.com/ggml-org/llama.cpp/releases/download/${BUILD}/llama-${BUILD}-bin-ubuntu-x64.tar.gz"
+          echo "${BUILD_SHA256}  $RUNNER_TEMP/llama.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/llama"
+          tar -xzf "$RUNNER_TEMP/llama.tar.gz" -C "$RUNNER_TEMP/llama" --strip-components=1
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/model.gguf" "https://huggingface.co/${MODEL}"
+          echo "${MODEL_SHA256}  $RUNNER_TEMP/model.gguf" | sha256sum --check
+
+      # About 8 seconds a text, and 78 texts on the busiest days.
+      - name: Write the texts
+        if: steps.questions.outputs.count != '0'
+        timeout-minutes: 40
+        run: |
+          "$RUNNER_TEMP/llama/llama-server" -m "$RUNNER_TEMP/model.gguf" --host 127.0.0.1 --port 8080 \
+            -t 4 -c 4096 -np 1 --jinja > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 180); do
+            if curl -sf http://127.0.0.1:8080/health > /dev/null; then break; fi
+            sleep 1
+          done
+          python scripts/write_explanations.py answers "$RUNNER_TEMP/questions.json" "$RUNNER_TEMP/answers.jsonl" \
+            || { tail -50 "$RUNNER_TEMP/server.log"; exit 1; }
+
+      # Also after a failure: what was written until then is worth keeping.
+      - name: Hand the texts over
+        if: ${{ !cancelled() && steps.questions.outputs.count != '0' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: answers
+          path: ${{ runner.temp }}/answers.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+
+  save:
+    needs: write
+    if: ${{ !cancelled() && needs.write.outputs.count != '' && needs.write.outputs.count != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+
+      - name: Collect the texts
+        uses: actions/download-artifact@v4
+        with:
+          name: answers
+          path: ${{ runner.temp }}
+
+      # Fails when most texts are rejected. They are still committed, with the reason,
+      # and the last step turns the job red.
+      - name: Check the texts and keep them
+        id: save
+        continue-on-error: true
+        run: python scripts/write_explanations.py save "$RUNNER_TEMP/answers.jsonl"
+
+      - name: Commit the texts
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p data/live/explanations
+          git add data/live/explanations
+          if git diff --cached --quiet; then
+            echo "no new texts; nothing to commit"
+            exit 0
+          fi
+          python scripts/check_append_only.py --uncommitted
+          git commit -m "write_explanations: $(date -u +%Y-%m-%d)"
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin main && git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "push attempt ${attempt} lost a race; retrying"
+            sleep $((attempt * 5))
+          done
+          echo "could not push after 3 attempts" >&2
+          exit 1
+
+      - name: Report a failed check
+        if: steps.save.outcome == 'failure'
+        run: |
+          echo "::error::the texts could not be checked, or most were rejected; see that step's log"
+          exit 1

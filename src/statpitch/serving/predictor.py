@@ -27,6 +27,7 @@ from datetime import date as Date
 import pandas as pd
 
 from statpitch import taxonomy
+from statpitch.data import match_texts
 from statpitch.data.elo_steps import broken_steps, is_broken
 from statpitch.decision.market_engine import MarketBook
 from statpitch.models import knockout
@@ -138,6 +139,8 @@ class Artifacts:
     #: fixture_id -> signal -> how much it favours the home club, in log goal rate, from
     #: the same run. Empty until that run has written the file.
     reasons: dict[str, dict[str, float]] = field(default_factory=dict)
+    #: fixture_id -> the written explanation and who wrote it (R6).
+    texts: dict[str, tuple[str, match_texts.Source]] = field(default_factory=dict)
     #: Learned ratings and their regression, for pairings nobody precomputed. None
     #: until a model that has them is promoted; the Elo formula answers meanwhile.
     snapshot: RatingSnapshot | None = None
@@ -235,12 +238,9 @@ class Artifacts:
                 )
             artifacts.explanations = grouped
 
-        reasons_path = root / "reasons.parquet"
-        if reasons_path.exists():
-            for row in pd.read_parquet(reasons_path).itertuples():
-                artifacts.reasons.setdefault(str(row.fixture_id), {})[
-                    str(row.signal)
-                ] = float(row.value)
+        artifacts.reasons = match_texts.load_reasons(root)
+        if predictions_path.exists() and artifacts.fixtures is not None:
+            artifacts._load_texts(pd.read_parquet(predictions_path))
 
         snapshot_path = root / SNAPSHOT_FILE
         if snapshot_path.exists():
@@ -271,6 +271,21 @@ class Artifacts:
         # was validated against stays at its own constant.
         if raw.get("home_advantage_elo") is not None:
             self.cup_home_advantage_elo = float(raw["home_advantage_elo"])
+
+    def _load_texts(self, predictions: pd.DataFrame) -> None:
+        """Choose each match's text by today's numbers, not by when it was written."""
+        assert self.fixtures is not None
+        try:
+            facts = match_texts.facts_by_match(
+                predictions, self.reasons, self.fixtures
+            )
+            written = match_texts.load()
+            self.texts = {
+                fixture_id: match_texts.shown(match, written.get(fixture_id, ()))
+                for fixture_id, match in facts.items()
+            }
+        except Exception:  # noqa: BLE001 — a text must never cost the predictions
+            log.exception("no written explanations: their files could not be read")
 
     # --- ratings ---------------------------------------------------------
 

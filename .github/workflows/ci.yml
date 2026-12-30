@@ -21,6 +21,7 @@ on:
       - Refresh results
       - Retrain
       - Settle ledger
+      - Write explanations
     types: [completed]
     branches: [main]
 

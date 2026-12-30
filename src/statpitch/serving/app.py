@@ -1593,6 +1593,7 @@ def _fixture_rows(frame, *, with_predictions: bool) -> list[dict]:
             "odds_coverage": bool(record.get("odds_coverage", False)),
         }
         if with_predictions:
+            row["explanation_text"] = row["explanation_source"] = None
             # Precomputed rates come from the full goal model. A fixture that was
             # never precomputed gets the rating model or the Elo formula, which
             # are measurably worse, so which one answered is part of the answer.
@@ -1649,6 +1650,11 @@ def _fixture_rows(frame, *, with_predictions: bool) -> list[dict]:
                             )
                         ],
                     }
+                # The same rule for the text, which repeats the chances above.
+                if rates is not None:
+                    row["explanation_text"], row["explanation_source"] = (
+                        artifacts.texts.get(str(record.get("fixture_id")), (None, None))
+                    )
         rows.append(row)
     return rows
 

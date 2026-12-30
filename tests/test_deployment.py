@@ -650,7 +650,7 @@ def test_refresh_commits_every_artifact_it_writes():
     text = _workflow("refresh-fixtures.yml")
     for artifact in (
         "fixtures.parquet", "predictions.parquet", "explanations.parquet",
-        "live_odds.parquet", "card.parquet", "fixture_odds_map.json",
+        "reasons.parquet", "live_odds.parquet", "card.parquet", "fixture_odds_map.json",
     ):
         assert artifact in text, artifact
 
@@ -680,6 +680,14 @@ def test_new_results_reach_the_predictions_the_same_day():
 def test_a_retrain_fetches_results_before_it_trains():
     text = _workflow("retrain.yml")
     assert text.index("jobs refresh_results") < text.index("train.py --gate")
+
+
+@pytest.mark.parametrize("name", [
+    "refresh-results.yml", "refresh-fixtures.yml", "retrain.yml", "promote-model.yml",
+])
+def test_the_reasons_are_committed_with_the_predictions(name):
+    """Reasons of an older run would explain numbers that are no longer shown."""
+    assert "data/processed/reasons.parquet" in _workflow(name)
 
 
 @pytest.mark.parametrize(

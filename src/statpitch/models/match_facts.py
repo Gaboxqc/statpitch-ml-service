@@ -37,6 +37,8 @@ WORDS: Mapping[str, str] = {
 #: A smaller reason moves the ratio of the two clubs' goals by less than 5%.
 MIN_STRENGTH = 0.05
 MAX_REASONS = 3
+#: A bar for less than 1% says nothing.
+MIN_DRAWN = 0.01
 
 #: Home and away chances closer than this are "no clear favourite".
 CLOSE = 0.05
@@ -105,6 +107,34 @@ def reasons(differences: Mapping[str, float]) -> tuple[Reason, ...]:
         and not (signal == HOME_ADVANTAGE and value < 0)
     ]
     return tuple(sorted(found, key=lambda r: -r.strength)[:MAX_REASONS])
+
+
+def breakdown(
+    differences: Mapping[str, float], *, neutral_venue: bool
+) -> tuple[Reason, ...]:
+    """Every reason of one match, for the website's bars: strongest first.
+
+    Unlike `reasons` this leaves nothing out. What is too small to draw or can't be
+    said, such as home advantage on a neutral ground, is added up under `OTHER`, so the
+    parts make up log(home goals / away goals) to within `MIN_DRAWN`. `OTHER` comes last.
+    """
+    if not all(math.isfinite(value) for value in differences.values()):
+        return ()
+    named: dict[str, float] = {}
+    rest = 0.0
+    for signal, value in differences.items():
+        unsayable = signal == HOME_ADVANTAGE and (neutral_venue or value < 0)
+        if signal not in WORDS or unsayable or abs(value) < MIN_DRAWN:
+            rest += value
+        else:
+            named[signal] = value
+    parts = sorted(named.items(), key=lambda part: -abs(part[1]))
+    if abs(rest) >= MIN_DRAWN:
+        parts.append((OTHER, rest))
+    return tuple(
+        Reason(signal, "home" if value > 0 else "away", abs(value))
+        for signal, value in parts
+    )
 
 
 def match_facts(

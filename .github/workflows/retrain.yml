@@ -98,7 +98,7 @@ jobs:
             data/processed/fixtures.parquet data/processed/predictions.parquet \
             data/processed/explanations.parquet data/processed/live_odds.parquet \
             data/processed/fixture_odds_map.json data/processed/fixture_club_elo_map.json \
-            data/processed/card.parquet
+            data/processed/reasons.parquet data/processed/card.parquet
           git add -A data/processed/rating_snapshot.json 2>/dev/null || true
           # Absent until the first prediction is saved.
           mkdir -p data/live/predictions

@@ -135,6 +135,9 @@ class Artifacts:
     #: same run that produced the rates. Serving never computes these: `shap` is
     #: part of the training stack that `requirements-serving.txt` excludes.
     explanations: dict[str, dict[str, list[dict]]] = field(default_factory=dict)
+    #: fixture_id -> signal -> how much it favours the home club, in log goal rate, from
+    #: the same run. Empty until that run has written the file.
+    reasons: dict[str, dict[str, float]] = field(default_factory=dict)
     #: Learned ratings and their regression, for pairings nobody precomputed. None
     #: until a model that has them is promoted; the Elo formula answers meanwhile.
     snapshot: RatingSnapshot | None = None
@@ -231,6 +234,13 @@ class Artifacts:
                     }
                 )
             artifacts.explanations = grouped
+
+        reasons_path = root / "reasons.parquet"
+        if reasons_path.exists():
+            for row in pd.read_parquet(reasons_path).itertuples():
+                artifacts.reasons.setdefault(str(row.fixture_id), {})[
+                    str(row.signal)
+                ] = float(row.value)
 
         snapshot_path = root / SNAPSHOT_FILE
         if snapshot_path.exists():

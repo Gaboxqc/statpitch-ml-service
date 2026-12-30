@@ -116,6 +116,53 @@ def test_home_advantage_never_favours_the_visitors():
     )
 
 
+# --- the website's bars -----------------------------------------------------
+
+
+@pytest.mark.parametrize("neutral_venue", [False, True])
+def test_the_bars_add_up_and_agree_with_the_text(model, played, neutral_venue):
+    parts = why.centre(
+        why.differences(model, played), played["competition_id"],
+        why.typical_differences(model, played),
+    ).head(200)
+    home, away = model.predict(played.head(200))
+    for row, ratio in zip(parts.to_dict("records"), np.log(home / away), strict=True):
+        bars = mf.breakdown(row, neutral_venue=neutral_venue)
+        total = sum(b.strength if b.favours == "home" else -b.strength for b in bars)
+        # What is left out altogether is an "everything else" of less than 1%.
+        assert total == pytest.approx(ratio, abs=mf.MIN_DRAWN)
+
+        facts = mf.match_facts(_prediction(), row, neutral_venue=neutral_venue)
+        named = [b for b in bars if b.signal != mf.OTHER]
+        assert facts.reasons == tuple(named[:len(facts.reasons)])
+
+
+@pytest.mark.parametrize(("value", "neutral_venue"), [(0.2, True), (-0.2, False)])
+def test_home_advantage_that_cannot_be_said_is_part_of_everything_else(value, neutral_venue):
+    bars = mf.breakdown(
+        {mf.HOME_ADVANTAGE: value, "goals": 0.1, "rest": 0.004, mf.OTHER: 0.02},
+        neutral_venue=neutral_venue,
+    )
+    assert bars == (
+        mf.Reason("goals", "home", 0.1),
+        mf.Reason(mf.OTHER, "home" if value > 0 else "away", pytest.approx(abs(value + 0.024))),
+    )
+
+
+def test_everything_else_is_last_and_a_new_signal_belongs_to_it():
+    bars = mf.breakdown({"goals": 0.1, "weather": -0.5, "odds": -0.3}, neutral_venue=False)
+    assert [b.signal for b in bars] == ["odds", "goals", mf.OTHER]
+
+
+@pytest.mark.parametrize("parts", [{}, {"goals": 0.3, "odds": float("nan")}])
+def test_missing_numbers_give_no_bars(parts):
+    """With one part unknown the others would claim to be the whole."""
+    assert mf.breakdown(parts, neutral_venue=False) == ()
+
+
+# --- what is typical --------------------------------------------------------
+
+
 def test_a_domestic_cup_gets_the_average_league(model, played):
     """There the smaller club is often at home, which says nothing about home advantage."""
     cup = played.head(200).assign(competition_id="GER.DFB_POKAL", rate_goals_home=0.4)

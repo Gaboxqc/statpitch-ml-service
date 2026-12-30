@@ -33,6 +33,7 @@ empty ledger honestly rather than inventing a track record.
 from __future__ import annotations
 
 import logging
+import math
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
@@ -46,6 +47,7 @@ from statpitch.data import performance as pf
 from statpitch.decision import clv_tracker as clv
 from statpitch.decision.market_engine import MarketFamily
 from statpitch.models import bracket as bk
+from statpitch.models import match_facts
 from statpitch.serving import contract
 from statpitch.serving.contract import ReasonCode, provenance, refusal
 from statpitch.serving.predictor import Artifacts, Predictor
@@ -1632,6 +1634,20 @@ def _fixture_rows(frame, *, with_predictions: bool) -> list[dict]:
                             "departs from it."
                         ),
                         **explanation,
+                        # The lists above are measured from zero, so a weak club's
+                        # opens with "goals rating raises goals". These compare the
+                        # two clubs, and are the ones to show a reader.
+                        "reasons": [
+                            {
+                                "signal": reason.signal,
+                                "favours": reason.favours,
+                                "multiplier": math.exp(reason.strength),
+                            }
+                            for reason in match_facts.breakdown(
+                                artifacts.reasons.get(str(record.get("fixture_id")), {}),
+                                neutral_venue=bool(record.get("neutral_venue", False)),
+                            )
+                        ],
                     }
         rows.append(row)
     return rows

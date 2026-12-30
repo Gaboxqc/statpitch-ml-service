@@ -50,7 +50,7 @@ src/statpitch/
     odds_api.py        The four other cups; needs a key, /events is free
     understat.py       xG up to 2025/26; no longer called, the site went offline
     identity.py        One name per club, whichever source spelled it
-    store.py           Archive plus the current season's results; refuses to shrink
+    store.py           Archive plus a folder per later season; refuses to shrink
     refresh.py         Fetches the current season, daily
   features/
     pipeline.py        One path to feature rows, for training and live prediction
@@ -90,7 +90,8 @@ data/
   competitions.json    16 competitions, incl. the odds_coverage gate
   decision_config.json Experimental: the Pinnacle rule, and what it does not claim
   processed/           matches_clean, closing_odds, elo_ratings_all, …
-  processed/season/    The current season, rewritten daily by refresh-results.yml
+  processed/season/    A folder per season since the archive, 2026/ for 2026/27.
+                       refresh-results.yml rewrites the current one daily
   processed/live_odds.parquet  Append-only capture log of pre-match prices
   processed/card.parquet       Graded selections; empty slate, computed reason
   live/predictions/    Predictions saved before kickoff; lines are only ever added

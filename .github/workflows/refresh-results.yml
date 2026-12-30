@@ -8,7 +8,8 @@ name: Refresh results
 # stopped on 2026-09-03 and four monthly retrains refitted identical data.
 #
 # Daily is affordable because only the current season is written, to small files
-# under data/processed/season/. The archive it is merged with never changes here.
+# in its own folder under data/processed/season/. Earlier seasons and the archive
+# never change here.
 on:
   schedule:
     - cron: "30 2 * * *"

@@ -64,7 +64,9 @@ def test_the_rated_cup_clubs_get_their_history_fetched(data):
         "home_team": ["Viking FK", "Internazionale", "Arsenal"],
         "away_team": ["Ararat-Armenia", "Viking FK", "Viking FK"],
     })
-    cups.to_parquet(store.season_file("cups"))
+    held = store.season_file("cups", season)
+    held.parent.mkdir()
+    cups.to_parquet(held)
     roster = pd.read_parquet(data / "clubelo_roster_full.parquet")
     assert fetcher.cup_clubs_needed(roster) == {"Viking": "UEFA.UCL"}
 

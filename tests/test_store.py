@@ -27,32 +27,40 @@ def _frame(season, n, competition="ENG.PL"):
 
 
 def test_the_season_file_adds_to_the_archive(data):
-    assert store.write_season("matches", _frame("2026-2027", 2)) == 2
+    assert store.write_season("matches", _frame("2026-2027", 2), 2026) == 2
     assert len(store.load("matches")) == 5
 
 
 def test_the_season_file_wins_for_a_season_both_hold(data):
-    store.write_season("matches", _frame("2025-2026", 4))
+    store.write_season("matches", _frame("2025-2026", 4), 2025)
     assert len(store.load("matches")) == 4
 
 
 def test_a_second_refresh_reports_only_what_is_new(data):
-    store.write_season("matches", _frame("2026-2027", 2))
-    assert store.write_season("matches", _frame("2026-2027", 5)) == 3
+    store.write_season("matches", _frame("2026-2027", 2), 2026)
+    assert store.write_season("matches", _frame("2026-2027", 5), 2026) == 3
 
 
 def test_a_truncated_download_cannot_delete_results(data):
-    store.write_season("matches", _frame("2026-2027", 8))
+    store.write_season("matches", _frame("2026-2027", 8), 2026)
     with pytest.raises(store.ShrinkageError):
-        store.write_season("matches", _frame("2026-2027", 3))
+        store.write_season("matches", _frame("2026-2027", 3), 2026)
     assert len(store.load("matches")) == 11
 
 
 def test_a_missing_competition_counts_as_shrinkage(data):
     both = pd.concat([_frame("2026-2027", 4), _frame("2026-2027", 4, "ITA.SERIEA")])
-    store.write_season("matches", both)
+    store.write_season("matches", both, 2026)
     with pytest.raises(store.ShrinkageError):
-        store.write_season("matches", _frame("2026-2027", 5))
+        store.write_season("matches", _frame("2026-2027", 5), 2026)
+
+
+def test_a_new_season_leaves_the_one_before_it_alone(data):
+    store.write_season("matches", _frame("2026-2027", 8), 2026)
+    assert store.write_season("matches", _frame("2027-2028", 1), 2027) == 1
+    assert store.load("matches")["season"].value_counts().to_dict() == {
+        "2025-2026": 3, "2026-2027": 8, "2027-2028": 1,
+    }
 
 
 def test_no_tables_is_an_empty_frame(tmp_path, monkeypatch):

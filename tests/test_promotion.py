@@ -48,6 +48,18 @@ def _entry(version: str, **overrides) -> versions.Entry:
     return versions.Entry(**{**base, **overrides})
 
 
+def test_a_run_records_the_results_of_every_season(tmp_path, monkeypatch):
+    monkeypatch.setenv("STATPITCH_DATA", str(tmp_path))
+    names = ["matches_clean.parquet", *(f"season/{y}/matches_clean.parquet" for y in (2026, 2027))]
+    for name in names:
+        path = tmp_path / "processed" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(name.encode())
+    checksums = _script("train")._input_checksums()
+    assert sorted(checksums) == names
+    assert len(set(checksums.values())) == 3
+
+
 def _decision(promote: bool) -> versions.GateDecision:
     return versions.GateDecision(
         promote=promote, reason="0.02 worse", candidate=NEW, incumbent=OLD

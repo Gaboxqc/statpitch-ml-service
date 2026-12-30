@@ -219,3 +219,14 @@ and would duplicate the ~12 MB Elo table in memory.
 ```
 
 Interactive docs at `/docs`, machine-readable schema at `/openapi.json`.
+
+Or in a container, with the packages Render installs, on http://localhost:8001:
+
+```bash
+docker compose up --build
+```
+
+`docker compose ps` shows `healthy` once the API answers and has its data. CI runs the
+same command. Render doesn't use the image ([decision 011](../decisions/011-docker.md)),
+so a change to how the API starts goes in both `render.yaml` and the `Dockerfile`; a test
+fails when they differ.

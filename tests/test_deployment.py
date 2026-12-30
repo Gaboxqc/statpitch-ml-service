@@ -136,6 +136,65 @@ def test_render_names_a_full_python_version(render):
     assert re.fullmatch(r"3\.11\.\d+", version)
 
 
+# --- the Docker image -----------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def dockerfile() -> str:
+    return (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+
+def test_the_image_is_built_and_started_like_render(render, dockerfile):
+    """Render does not use the image, so nothing else would notice them drift apart."""
+    version = re.search(r'value: "(3\.\d+\.\d+)"', render).group(1)
+    assert f"FROM python:{version}-slim\n" in dockerfile
+
+    build = re.search(r"buildCommand: (.+)", render).group(1).split(" && ")
+    installs = re.findall(r"RUN (pip install .+)", dockerfile)
+    assert [line.replace("--no-cache-dir ", "") for line in installs] == build
+
+    start = re.search(r"startCommand: (.+)", render).group(1).replace("$PORT", "8000")
+    command = json.loads(re.search(r"^CMD (\[.+\])$", dockerfile, re.M).group(1))
+    assert command == start.split()
+
+
+def test_the_image_runs_read_only_and_without_admin_rights(dockerfile):
+    assert "STATPITCH_READ_ONLY=1" in dockerfile
+    assert dockerfile.index("\nUSER api\n") < dockerfile.index("\nCMD ")
+
+
+def test_only_named_files_can_enter_the_image(dockerfile):
+    """An image can be shared, and a local folder holds a .env with keys."""
+    lines = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    rules = [line for line in lines if line and not line.startswith("#")]
+    assert rules[0] == "*"
+
+    copies = re.findall(r"^(?:COPY|ADD) .+$", dockerfile, re.M)
+    copied = {source for line in copies for source in line.split()[1:-1]}
+    assert {rule[1:] for rule in rules if rule.startswith("!")} == copied
+
+
+def test_the_container_reaches_this_computer_only():
+    """The API has no login, so the port must not be open to the whole network."""
+    compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+    ports = re.findall(r'^ +- "(.+:\d+)"$', compose, re.M)
+    assert ports == ["127.0.0.1:8001:8000"]
+
+
+def test_the_container_check_reads_the_data_fields_of_health(dockerfile):
+    from statpitch.serving.app import health as health_route
+
+    check = re.search(r"^HEALTHCHECK .+?^  CMD (.+?)$", dockerfile, re.M | re.S).group(1)
+    fields = set(re.findall(r"h\['(\w+)'\]", check))
+    assert fields == {"ready", "goal_model_version", "results_through"}
+    assert fields <= set(health_route())
+
+
+def test_ci_starts_the_container_with_the_documented_command():
+    command = "docker compose up --build"
+    assert f"run: {command} --wait\n" in _workflow("ci.yml")
+    assert f"\n{command}\n" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
 # --- the ephemeral disk -------------------------------------------------------
 
 def test_render_runs_the_api_read_only(render):

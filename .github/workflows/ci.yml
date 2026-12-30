@@ -75,6 +75,30 @@ jobs:
       - name: Test the odds timer
         run: node --test ops/odds-timer/worker.test.mjs
 
+  # The command from the README. It fails unless the container's own check passes,
+  # and that one also looks for the data (see Dockerfile).
+  docker:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_sha != github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Start the API with Docker
+        run: docker compose up --build --wait
+
+      # From outside the container, so that the published port is tested too.
+      - name: Ask for its health
+        run: curl -sSf http://localhost:8001/health
+
+      - name: What the API logged
+        if: ${{ !cancelled() }}
+        run: docker compose logs
+
   # Its own job, so that a newly published flaw never hides the test results.
   security:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.head_sha != github.sha

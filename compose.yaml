@@ -1,0 +1,9 @@
+# `docker compose up --build` starts the prediction API on http://localhost:8001.
+services:
+  api:
+    build: .
+    image: statpitch-api
+    ports:
+      # Only this computer can reach it: the API has no login. 8001, because
+      # gabox-api uses 8000 on the same machine.
+      - "127.0.0.1:8001:8000"

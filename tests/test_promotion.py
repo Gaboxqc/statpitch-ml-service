@@ -363,11 +363,15 @@ def test_daily_predictions_run_with_the_database_unreachable(tmp_path, monkeypat
         history=row, upcoming=row, european_upcoming=row, results_through=day))
     monkeypatch.setattr(precompute.explain, "explanations_frame",
                         lambda model, rows, ids: pd.DataFrame({"fixture_id": ids}))
+    monkeypatch.setattr(precompute, "_reasons", lambda model, assembled, rows, uefa:
+                        pd.DataFrame({"fixture_id": rows["match_id"]}))
     monkeypatch.setattr("sys.argv", ["precompute_predictions.py"])
     assert precompute.main() == 0
     assert asked == [live.path().parent / NEW]
     written = pd.read_parquet(processed / "predictions.parquet")
     assert list(written["model_version"]) == [NEW]
+    reasons = pd.read_parquet(processed / "reasons.parquet")
+    assert reasons.to_dict("records") == [{"fixture_id": "f1", "model_version": NEW}]
 
 
 @pytest.mark.parametrize("content", [None, "", "{}", "[]", '{"version": "", "promoted_at": ""}'])

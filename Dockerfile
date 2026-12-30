@@ -14,6 +14,7 @@ WORKDIR /app
 # first: new code or data then reuses this step.
 COPY requirements-serving.txt ./
 RUN pip install --no-cache-dir -r requirements-serving.txt
+RUN pip uninstall -y scipy
 
 # requirements.in is not installed. pyproject.toml reads it, so pip wants it there.
 COPY pyproject.toml requirements.in ./

@@ -42,13 +42,13 @@ src/statpitch/
   quota.py             API-Football 100/day request budget (NFR-9, Design §3.2)
   data/
     http.py            Polite, cached, rate-limited HTTP (NFR-5)
-    football_data.py   football-data.co.uk results + full odds set (Design §3.1)
+    football_data.py   football-data.co.uk results, xG + full odds set (Design §3.1)
     football_data_live.py  Pre-match prices for upcoming fixtures, same publisher
     club_elo.py        As-of-date strength ratings, reported name reconciliation
     openfootball.py    Domestic cups + UCL/UEL, with ET and shootout columns kept apart
     espn.py            UCL, UEL and DFB-Pokal matches and 90-minute results; no key
     odds_api.py        The four other cups; needs a key, /events is free
-    understat.py       Shot-based xG; club map derived from fixture identity
+    understat.py       xG up to 2025/26; no longer called, the site went offline
     identity.py        One name per club, whichever source spelled it
     store.py           Archive plus the current season's results; refuses to shrink
     refresh.py         Fetches the current season, daily

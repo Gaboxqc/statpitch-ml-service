@@ -70,7 +70,7 @@ def test_a_source_that_stops_is_noticed_and_only_that_one(past, source):
 
 
 def test_a_league_that_never_had_a_source_does_not_miss_it(past):
-    """Understat has no Dutch, Portuguese or Turkish matches."""
+    """The model learned without xG for Dutch, Portuguese and Turkish matches."""
     matches, held = past
     problem = model_health.check_sources(matches, {**held, "xg": set()}, TRAINED_ON)["source-xg"]
     assert problem is None  # Without xG in training there is nothing to miss.

@@ -1,5 +1,9 @@
 """Understat expected-goals ingestion (Design §4, Notebook 07).
 
+**No longer called.** Understat went offline in November 2026. This module made the
+stored xG up to 2025/26; from 2026/27 on it comes with the league results
+(`football_data.expected_goals`).
+
 xG is the single most valuable feature addition available here. Goals are a noisy
 realisation of chance quality: a side that creates 2.1 xG and scores once is
 better than its scoreline, and rolling xG separates that from a side that created

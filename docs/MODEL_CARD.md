@@ -72,7 +72,7 @@ football at a rescaled rate, and a shootout as close to a coin flip (§5).
 | football-data.co.uk | 5 leagues, 1993/94– | 59,079 matches, 417,631 tidy odds rows |
 | openfootball | 5 domestic cups + UCL/UEL | 5,716 matches |
 | Club Elo | as-of-date strength ratings | 428 clubs, 1,274,186 intervals |
-| Understat | shot-based xG | 21,587 matches joined (100.0%) |
+| Understat | shot-based xG, up to 2025/26 (then §16) | 21,587 matches joined (100.0%) |
 
 **64,795 matches** total; **61,321 feature rows** across 74 columns.
 
@@ -1015,6 +1015,47 @@ only fetches clubs it doesn't hold yet, so the ratings for 2027/28 need a refres
 then. A rating that moved more than 250 points in
 one step counts as unknown for a year: Shakhtar's lost 327 in July 2026 without a
 match.
+
+---
+
+## 16. This season's xG comes from another source
+
+*Added 2026-12-29.* Understat, the source of all earlier xG, went offline for everyone
+around 2 November 2026. No xG for 2026/27 had been stored, so the live model was
+working with values from the season before. From 2026/27 on, xG comes from the
+`HxG` and `AxG` columns of the football-data.co.uk league files. Seasons up to
+2025/26 keep Understat's. The model was not refitted.
+
+**It is not the same xG.** football-data.co.uk doesn't say whose it is, and it has
+none for older seasons, so the two can't be compared on matches we hold:
+
+| | Understat, 2020/21 to 2025/26, by season | football-data.co.uk, 754 matches of 2026/27 |
+|---|---|---|
+| xG for each goal | 0.98 to 1.08 | 1.03 |
+| correlation with goals | 0.61 to 0.65 | 0.60 |
+| correlation with shots on target | 0.67 to 0.71 | 0.68 |
+
+[Another project](https://github.com/Hijodeagua/Can-Tre-Beat-Vegas/pull/82) held both for
+436 matches of 2026/27 and measured a correlation of 0.935, with football-data.co.uk
+about 8% lower.
+
+**What it is worth.** Walk-forward over 2017/18 to 2024/25, five main leagues, 14,306
+matches. The stand-in is Understat's xG for the scored season, lowered and with noise
+added until it matched those two figures:
+
+| xG in the scored season | log-loss |
+|---|---|
+| Understat | 0.97453 |
+| stand-in for football-data.co.uk | 0.97462 |
+| none, model trained without it | 0.97479 |
+| none, model trained with it (the live state until now) | 0.97480 |
+
+The gain over having none is 0.0002 with a standard error of 0.0001, so it may be
+chance. The stand-in's noise is random, and the real difference between two xG models
+may not be.
+
+**Not used for the Netherlands, Portugal and Turkey.** The files have xG for them too,
+but the model never had any there to learn from.
 
 ---
 

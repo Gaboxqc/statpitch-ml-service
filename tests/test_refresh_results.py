@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from statpitch.data import espn, football_data, openfootball, refresh, store, understat
+from statpitch.data import espn, football_data, openfootball, refresh, store
 from statpitch.data.http import FetchError
 
 
@@ -36,7 +36,6 @@ def sources(tmp_path, monkeypatch):
     monkeypatch.setattr(football_data, "build", lambda _: (state["matches"], pd.DataFrame()))
     monkeypatch.setattr(openfootball, "build_all", down)
     monkeypatch.setattr(espn, "Clubs", down)
-    monkeypatch.setattr(understat, "fetch_all", down)
     return state
 
 
@@ -73,6 +72,54 @@ def test_a_truncated_download_cannot_delete_results(sources):
 )
 def test_the_season_turns_over_in_july(today, season):
     assert refresh.current_season(pd.Timestamp(today)) == season
+
+
+# --- xG -----------------------------------------------------------------------
+
+@pytest.fixture
+def league_files(sources, tmp_path, monkeypatch):
+    """Refreshes from league files with these columns after the score."""
+    def go(columns: str, *rows: str, competition_id="ENG.PL"):
+        path = tmp_path / "league.csv"
+        path.write_text("\n".join([f"Div,Date,HomeTeam,AwayTeam,FTHG,FTAG{columns}", *rows]))
+        files = [football_data.SeasonFile(competition_id, "E0", 2026, path)]
+        matches = football_data.parse_matches(files[0])
+        monkeypatch.setattr(football_data, "download_all", lambda **_: files)
+        monkeypatch.setattr(football_data, "build", lambda _: (matches, pd.DataFrame()))
+        return refresh.refresh(2026), store.load("match_xg")
+
+    return go
+
+
+def test_xg_comes_with_the_results_and_belongs_to_the_right_match(league_files):
+    report, xg = league_files(
+        ",HxG,AxG",
+        "E0,21/08/2026,Arsenal,Coventry,3,0,1.88,0.2",
+        "E0,22/08/2026,Leeds,Everton,,,0.5,0.6",  # not played
+        "SC1,22/08/2026,Ayr,Raith,1,0,0.7,0.8",  # another league's row
+        "E0,23/08/2026,Fulham,Chelsea,1,2,,",  # no xG yet
+        "E0,24/08/2026,Hull,Burnley,1,1,1.1,1.3",
+    )
+    assert report.added["match_xg"] == 2
+    assert xg.set_index("match_id").T.to_dict("list") == {
+        "ENG.PL|2026-08-21|Arsenal|Coventry": [1.88, 0.2],
+        "ENG.PL|2026-08-24|Hull|Burnley": [1.1, 1.3],
+    }
+
+
+def test_files_without_xg_are_reported_and_what_we_hold_stays(league_files):
+    row = "E0,21/08/2026,Arsenal,Coventry,3,0"
+    league_files(",HxG,AxG", f"{row},1.88,0.2")
+    report, xg = league_files("", row)
+    assert "match_xg not refreshed: the league files have no xG" in report.problems
+    assert len(xg) == 1
+
+
+def test_a_league_the_model_never_had_xg_for_gets_none(league_files):
+    _, xg = league_files(
+        ",HxG,AxG", "E0,21/08/2026,Ajax,PSV,3,0,1.88,0.2", competition_id="NED.EREDIVISIE"
+    )
+    assert xg.empty
 
 
 # --- the cups -----------------------------------------------------------------

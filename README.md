@@ -100,6 +100,7 @@ data/
   live/closing_odds/   Prices saved within 3 hours of kickoff; likewise
 docs/05_Gaps_and_Plan.md  The three blockers on bets, and the plan to clear them
 docs/MODEL_CARD.md     What was measured, what failed, and what it means
+docs/BUG_STORIES.md    Three real bugs: cause, impact, fix, with scripts to replay them
 docs/DEPLOYMENT.md     Scheduled jobs, Render blueprint, and the free-tier limits
 render.yaml            Free-plan blueprint; read-only, serving deps only
 Dockerfile             The same API in a container, for a laptop and CI

@@ -59,7 +59,10 @@ def _is_stale(results_through: pd.Timestamp, today: pd.Timestamp | None = None) 
 
 
 def _input_checksums() -> dict[str, str]:
-    files = [f(table) for table in store.TABLES for f in (store.archive_file, store.season_file)]
+    files = [
+        path for table in store.TABLES
+        for path in (store.archive_file(table), *store.season_files(table))
+    ]
     return {
         str(path.relative_to(paths.processed_dir())): versions.checksum(path)
         for path in files if path.exists()

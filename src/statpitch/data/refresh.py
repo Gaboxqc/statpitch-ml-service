@@ -48,26 +48,51 @@ def refresh(season: int | None = None) -> RefreshReport:
 
     files = football_data.download_all(first_season=season, last_season=season, force=True)
     matches, odds = football_data.build(files)
+    if not files and _not_started(season):
+        # The site says that no league has a file yet, which is so from 1 July to the
+        # first weekend of August. The cups start earlier, so they still go on.
+        report.problems.append(f"no league has {season}/{season + 1} results yet")
+        report.latest_result = str(store.load("matches")["date"].max().date())
+        _run({"cups": lambda: _refresh_cups(season, report)}, report)
+        return report
     if matches.empty:
         raise football_data.IngestError(
             f"football-data.co.uk returned no {season}/{season + 1} results"
         )
-    report.added["matches"] = store.write_season("matches", matches)
+    report.added["matches"] = store.write_season("matches", matches, season)
     report.latest_result = str(matches["date"].max().date())
     if not odds.empty:
-        report.added["closing_odds"] = store.write_season("closing_odds", odds)
+        report.added["closing_odds"] = store.write_season("closing_odds", odds, season)
 
-    steps: dict[str, Callable[[], int]] = {
+    _run({
         "cups": lambda: _refresh_cups(season, report),
-        "match_xg": lambda: _refresh_xg(files, matches),
-    }
+        "match_xg": lambda: _refresh_xg(files, matches, season),
+    }, report)
+    return report
+
+
+def _not_started(season: int) -> bool:
+    """Do we hold last season's league results and none of this season's?
+
+    Once a season has results, a site without files is broken. If they never come,
+    the health check notices, because ESPN has the matches (`ops.health`).
+    """
+    held = store.load("matches")
+    if held.empty:
+        return False
+    seasons = set(held["season"])
+    label = football_data.season_label
+    return label(season - 1) in seasons and label(season) not in seasons
+
+
+def _run(steps: dict[str, Callable[[], int]], report: RefreshReport) -> None:
+    """The steps that may fail without costing the others."""
     for table, step in steps.items():
         try:
             report.added[table] = step()
         except Exception as exc:
             log.exception("refresh: %s failed", table)
             report.problems.append(f"{table} not refreshed: {exc}")
-    return report
 
 
 def _refresh_cups(season: int, report: RefreshReport) -> int:
@@ -97,7 +122,7 @@ def _refresh_cups(season: int, report: RefreshReport) -> int:
     frames = [rows for rows in fetched.values() if not rows.empty]
     if not frames:
         raise RuntimeError(f"no cup results for {season}")
-    return store.write_season("cups", pd.concat(frames, ignore_index=True))
+    return store.write_season("cups", pd.concat(frames, ignore_index=True), season)
 
 
 def _espn_results(season: int, report: RefreshReport) -> dict[str, pd.DataFrame]:
@@ -117,7 +142,9 @@ def _espn_results(season: int, report: RefreshReport) -> dict[str, pd.DataFrame]
     return fetched
 
 
-def _refresh_xg(files: list[football_data.SeasonFile], matches: pd.DataFrame) -> int:
+def _refresh_xg(
+    files: list[football_data.SeasonFile], matches: pd.DataFrame, season: int
+) -> int:
     """This season's xG, from the files the results came from.
 
     Up to 2025/26 it is Understat's, which went offline in November 2026. Only the
@@ -130,4 +157,4 @@ def _refresh_xg(files: list[football_data.SeasonFile], matches: pd.DataFrame) ->
     )
     if xg.empty:
         raise football_data.IngestError("the league files have no xG")
-    return store.write_season("match_xg", xg)
+    return store.write_season("match_xg", xg, season)

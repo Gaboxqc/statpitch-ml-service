@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from statpitch.models import match_facts as mf
+from statpitch.models import reasons as why
 from statpitch.models import training
 from statpitch.models.european import EuropeanModel
 from statpitch.models.goals import GoalModel
@@ -57,12 +58,12 @@ def _prediction(**changes) -> dict:
 
 
 def test_the_reasons_add_up_to_the_prediction(model, played):
-    parts = mf.differences(model, played)
+    parts = why.differences(model, played)
     home, away = model.predict(played)
     np.testing.assert_allclose(parts.sum(axis=1), np.log(home / away), atol=1e-9)
 
-    typical = mf.typical_differences(model, played)
-    centred = mf.centre(parts, played["competition_id"], typical)
+    typical = why.typical_differences(model, played)
+    centred = why.centre(parts, played["competition_id"], typical)
     np.testing.assert_allclose(centred.sum(axis=1), np.log(home / away), atol=1e-9)
 
 
@@ -70,7 +71,7 @@ def test_an_ordinary_match_has_home_advantage_as_its_only_reason():
     """The home side's usual lead in goals is not a reason to call it better."""
     typical = pd.DataFrame({"goals": [0.15], mf.HOME_ADVANTAGE: [0.05]}, index=["ENG.PL"])
     ordinary = typical.reset_index(drop=True)
-    centred = mf.centre(ordinary, pd.Series(["ENG.PL"]), typical).iloc[0]
+    centred = why.centre(ordinary, pd.Series(["ENG.PL"]), typical).iloc[0]
     assert mf.reasons(centred.to_dict()) == (
         mf.Reason(mf.HOME_ADVANTAGE, "home", pytest.approx(0.20)),
     )
@@ -82,9 +83,9 @@ def test_a_goals_reason_favours_the_club_with_the_better_record(model, played, b
         "competition_id": "ENG.PL", "rest_diff": 0.0, "rate_price_sup": 0.15,
         f"rate_goals_{better}": 2.6, f"rate_goals_{worse}": 0.8,
     }])
-    centred = mf.centre(
-        mf.differences(model, match), match["competition_id"],
-        mf.typical_differences(model, played),
+    centred = why.centre(
+        why.differences(model, match), match["competition_id"],
+        why.typical_differences(model, played),
     ).iloc[0]
     goals = next(r for r in mf.reasons(centred.to_dict()) if r.signal == "goals")
     assert goals.favours == better
@@ -115,17 +116,64 @@ def test_home_advantage_never_favours_the_visitors():
     )
 
 
+# --- the website's bars -----------------------------------------------------
+
+
+@pytest.mark.parametrize("neutral_venue", [False, True])
+def test_the_bars_add_up_and_agree_with_the_text(model, played, neutral_venue):
+    parts = why.centre(
+        why.differences(model, played), played["competition_id"],
+        why.typical_differences(model, played),
+    ).head(200)
+    home, away = model.predict(played.head(200))
+    for row, ratio in zip(parts.to_dict("records"), np.log(home / away), strict=True):
+        bars = mf.breakdown(row, neutral_venue=neutral_venue)
+        total = sum(b.strength if b.favours == "home" else -b.strength for b in bars)
+        # What is left out altogether is an "everything else" of less than 1%.
+        assert total == pytest.approx(ratio, abs=mf.MIN_DRAWN)
+
+        facts = mf.match_facts(_prediction(), row, neutral_venue=neutral_venue)
+        named = [b for b in bars if b.signal != mf.OTHER]
+        assert facts.reasons == tuple(named[:len(facts.reasons)])
+
+
+@pytest.mark.parametrize(("value", "neutral_venue"), [(0.2, True), (-0.2, False)])
+def test_home_advantage_that_cannot_be_said_is_part_of_everything_else(value, neutral_venue):
+    bars = mf.breakdown(
+        {mf.HOME_ADVANTAGE: value, "goals": 0.1, "rest": 0.004, mf.OTHER: 0.02},
+        neutral_venue=neutral_venue,
+    )
+    assert bars == (
+        mf.Reason("goals", "home", 0.1),
+        mf.Reason(mf.OTHER, "home" if value > 0 else "away", pytest.approx(abs(value + 0.024))),
+    )
+
+
+def test_everything_else_is_last_and_a_new_signal_belongs_to_it():
+    bars = mf.breakdown({"goals": 0.1, "weather": -0.5, "odds": -0.3}, neutral_venue=False)
+    assert [b.signal for b in bars] == ["odds", "goals", mf.OTHER]
+
+
+@pytest.mark.parametrize("parts", [{}, {"goals": 0.3, "odds": float("nan")}])
+def test_missing_numbers_give_no_bars(parts):
+    """With one part unknown the others would claim to be the whole."""
+    assert mf.breakdown(parts, neutral_venue=False) == ()
+
+
+# --- what is typical --------------------------------------------------------
+
+
 def test_a_domestic_cup_gets_the_average_league(model, played):
     """There the smaller club is often at home, which says nothing about home advantage."""
     cup = played.head(200).assign(competition_id="GER.DFB_POKAL", rate_goals_home=0.4)
-    typical = mf.typical_differences(model, pd.concat([played, cup]))
+    typical = why.typical_differences(model, pd.concat([played, cup]))
     assert list(typical.index) == ["ENG.PL", "GER.BUNDESLIGA"]
 
     parts = pd.DataFrame({"goals": [0.30], mf.HOME_ADVANTAGE: [0.20]})
     leagues = pd.DataFrame(
         {"goals": [0.05, 0.15], mf.HOME_ADVANTAGE: [0.1, 0.1]}, index=["ENG.PL", "ITA.SERIEA"]
     )
-    out = mf.centre(parts, pd.Series(["GER.DFB_POKAL"]), leagues).iloc[0]
+    out = why.centre(parts, pd.Series(["GER.DFB_POKAL"]), leagues).iloc[0]
     assert out["goals"] == pytest.approx(0.20)
     assert out[mf.HOME_ADVANTAGE] == pytest.approx(0.30)
 
@@ -134,7 +182,7 @@ def test_typical_means_the_last_two_seasons(model, played):
     old = played["season"] == "2022-2023"
     skewed = played.assign(rate_goals_home=played["rate_goals_home"].where(~old, 9.0))
     pd.testing.assert_frame_equal(
-        mf.typical_differences(model, skewed), mf.typical_differences(model, played[~old])
+        why.typical_differences(model, skewed), why.typical_differences(model, played[~old])
     )
 
 
@@ -156,7 +204,7 @@ def test_a_european_match_worked_out_by_hand():
         "rate_goals_sup": [-0.5, -0.5], "rate_price_sup": [np.nan, np.nan],
         "table_phase": [True, True], "neutral_venue": [False, True],
     })
-    first, neutral = mf.european_differences(model, rows).to_dict("records")
+    first, neutral = why.european_differences(model, rows).to_dict("records")
     assert first["elo"] == pytest.approx(2 * 0.4 * -200 / 400)
     assert first["goals"] == pytest.approx(2 * 0.3 * -0.5)
     assert first["odds"] == 0.0
@@ -166,7 +214,7 @@ def test_a_european_match_worked_out_by_hand():
         season="2024-2025", competition_id="UEFA.UCL",
         neutral_venue=False, table_phase=[True, False], away_start_elo=[1600.0, 1000.0],
     )
-    assert mf.typical_european_differences(model, history).loc["UEFA.UCL", "elo"] == 0.0
+    assert why.typical_european_differences(model, history).loc["UEFA.UCL", "elo"] == 0.0
     # Nobody plays at home on a neutral ground.
     assert neutral[mf.HOME_ADVANTAGE] == pytest.approx(0.0)
     assert mf.HOME_ADVANTAGE not in {r.signal for r in mf.reasons(neutral)}
@@ -181,7 +229,7 @@ def test_a_european_match_worked_out_by_hand():
     ("form_diff_10", mf.OTHER),
 ])
 def test_each_input_belongs_to_a_signal(column, signal):
-    assert mf.signal_of(column) == signal
+    assert why.signal_of(column) == signal
 
 
 @pytest.fixture(scope="module")
@@ -211,7 +259,7 @@ def blend() -> tuple[GoalModel, pd.DataFrame]:
 def test_both_halves_of_the_model_still_add_up(blend):
     model, frame = blend
     home, away = model.predict(frame)
-    total = mf.differences(model, frame).sum(axis=1)
+    total = why.differences(model, frame).sum(axis=1)
     np.testing.assert_allclose(total, np.log(home / away), atol=1e-9)
 
 
@@ -228,9 +276,9 @@ def test_the_odds_favour_the_club_the_bookmakers_rate_higher(blend, ahead):
         f"rate_goals_{ahead}": 2.6, f"rate_goals_{behind}": 0.9,
         f"rate_price_{ahead}": 1.7, f"rate_price_{behind}": 1.2,
     })
-    centred = mf.centre(
-        mf.differences(model, match), match["competition_id"],
-        mf.typical_differences(model, frame),
+    centred = why.centre(
+        why.differences(model, match), match["competition_id"],
+        why.typical_differences(model, frame),
     ).iloc[0]
     odds = next(r for r in mf.reasons(centred.to_dict()) if r.signal == "odds")
     assert odds.favours == ahead

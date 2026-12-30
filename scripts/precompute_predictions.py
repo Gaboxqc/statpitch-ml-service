@@ -17,8 +17,10 @@ UEFA matches come from the artifact's European model (`models.european`) when it
 one. It has its own inputs, and the league model's numbers and reasons for those
 matches are replaced by its own.
 
-Also written: `explanations.parquet` (FR-32), from the same model and rows, and
-`rating_snapshot.json`, which lets the API answer for pairings not listed here.
+Also written, from the same model and rows: `explanations.parquet` (FR-32), what moved
+each club's goal rate; `reasons.parquet`, why one club is rated above the other, which
+the website's bars and the written explanations read; and `rating_snapshot.json`, which
+lets the API answer for pairings not listed here.
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ import pandas as pd
 from statpitch import paths
 from statpitch.features import pipeline
 from statpitch.models import entrant_prior as ep
-from statpitch.models import explain, live, release
+from statpitch.models import explain, live, reasons, release
 from statpitch.models.goals import GoalModel
 from statpitch.models.snapshot import FILENAME as SNAPSHOT_FILE
 from statpitch.models.snapshot import MIN_MATCHES, RatingSnapshot
@@ -129,6 +131,31 @@ def _explanations(
     return pd.concat(parts, ignore_index=True)
 
 
+def _reasons(
+    model: GoalModel, assembled: pipeline.Assembled, rows: pd.DataFrame, uefa: pd.DataFrame
+) -> pd.DataFrame:
+    """One row per match and signal: how much it favours the home club, in log rate.
+
+    Every signal is kept, small and unnamed ones too, so that a match's values add up
+    to log(home goals / away goals). `match_facts` decides what a reader sees.
+    """
+    league = rows[~rows["match_id"].isin(uefa["match_id"])].reset_index(drop=True)
+    parts = []
+    if not league.empty:
+        parts.append(reasons.centre(
+            reasons.differences(model, league), league["competition_id"],
+            reasons.typical_differences(model, assembled.history),
+        ).assign(fixture_id=league["match_id"]))
+    if model.european is not None and not uefa.empty:
+        parts.append(reasons.centre(
+            reasons.european_differences(model.european, uefa), uefa["competition_id"],
+            reasons.typical_european_differences(model.european, assembled.european),
+        ).assign(fixture_id=uefa["match_id"]))
+    return pd.concat(parts, ignore_index=True).melt(
+        id_vars="fixture_id", var_name="signal", value_name="value"
+    )
+
+
 def _report_gaps(assembled: pipeline.Assembled, columns: list[str]) -> None:
     gaps = pipeline.coverage_gap(assembled.history, assembled.upcoming, columns)
     for column, gap in sorted(gaps.items()):
@@ -219,6 +246,8 @@ def main() -> int:
     )
     explanations = _explanations(model, rows, uefa)
     explanations["model_version"] = version
+    why = _reasons(model, assembled, rows, uefa)
+    why["model_version"] = version
 
     processed = paths.processed_dir()
     # Fixtures played since the list was built keep the prediction they had. A new
@@ -226,8 +255,10 @@ def main() -> int:
     done = set(fixtures["fixture_id"]) - set(assembled.upcoming["match_id"])
     out = _keep_published(out, processed / "predictions.parquet", done)
     explanations = _keep_published(explanations, processed / "explanations.parquet", done)
+    why = _keep_published(why, processed / "reasons.parquet", done)
     out.to_parquet(processed / "predictions.parquet", index=False)
     explanations.to_parquet(processed / "explanations.parquet", index=False)
+    why.to_parquet(processed / "reasons.parquet", index=False)
     _write_snapshot(assembled, model, version, processed / SNAPSHOT_FILE)
     log.info(
         "wrote %d predictions using %s, results through %s (mean lambda %.2f v %.2f)",

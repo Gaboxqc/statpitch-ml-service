@@ -131,6 +131,7 @@ All changes add fields or routes. Nothing existing is renamed or removed.
 - `GET /performance?competition_id=&model_version=` returns the totals above, plus `minimum_reached: true|false`
 - `/bets/today` and `/card/upcoming`: each pick gains `evidence`; experimental picks have `stake_fraction: 0`
 - `/fixtures/upcoming`: gains `explanation_text` and `explanation_source`
+- `/fixtures/upcoming`: `explanation` gains `reasons`, one list that compares the two clubs, from `data/processed/reasons.parquet`. The website draws only that; the older lists per club are measured from zero and mislead (fix before task 26)
 
 **gabox-api (Vercel)**
 - `GET /statpitch/performance`: public, totals only

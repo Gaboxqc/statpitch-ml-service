@@ -461,9 +461,30 @@ what drove each side's goal rate.
     { "feature": "home_rest_days", "feature_value": 30.0, "contribution": -0.030, "multiplier": 0.970 },
     { "feature": "other", "feature_value": null, "contribution": 0.041, "multiplier": 1.042 }
   ],
-  "away": [ … ]
+  "away": [ … ],
+  "reasons": [
+    { "signal": "odds", "favours": "away", "multiplier": 1.587 },
+    { "signal": "goals", "favours": "away", "multiplier": 1.218 },
+    { "signal": "home_advantage", "favours": "home", "multiplier": 1.185 },
+    { "signal": "other", "favours": "away", "multiplier": 1.013 }
+  ]
 }
 ```
+
+**Show `reasons` to a reader, not `home` and `away`.** They say why one club is
+rated above the other. `home` and `away` are measured from zero, not from an average
+club, so a weak club's list also opens with "goals rating raises goals".
+
+- `multiplier` is 1 or more: how much the reason raises the expected goals of the club
+  in `favours`, compared with the other club's. Multiplied together, dividing where
+  `favours` is `away`, they give home goals / away goals to within 1%.
+- Strongest first. `other` comes last and adds up what is under 1% or can't be said,
+  such as home advantage on a neutral ground.
+- `signal` is one of `home_advantage`, `goals`, `odds`, `shots`, `xg`, `elo`, `rest`
+  and `other`.
+- An empty list means that they weren't calculated for this match.
+
+For `home` and `away`:
 
 **Read `multiplier`, not `contribution`, unless you know what you are doing.**
 The model works on a log link, so `contribution: +0.287` means the goal rate is

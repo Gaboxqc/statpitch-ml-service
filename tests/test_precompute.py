@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from statpitch.data import club_elo as ce
 from statpitch.features import build as fb
 from statpitch.serving.app import app, predictor
+from statpitch.serving.predictor import Artifacts
 
 PLAYED = pd.DataFrame(
     {
@@ -271,6 +272,37 @@ def test_contributions_name_their_feature_and_its_value(client, explained):
 def test_the_units_are_stated_rather_than_assumed(client, explained):
     fixture = _a_precomputed_fixture(client)
     assert "log goal-rate" in fixture["explanation"]["units"]
+
+
+def test_a_match_says_which_club_each_reason_helps(client, explained, monkeypatch):
+    fixture_id = _a_precomputed_fixture(client)["fixture_id"]
+    monkeypatch.setattr(predictor().artifacts, "reasons", {
+        fixture_id: {"goals": 0.2, "odds": -0.4, "home_advantage": 0.1, "rest": 0.001},
+    })
+    explanation = _a_precomputed_fixture(client)["explanation"]
+    assert explanation["reasons"] == [
+        {"signal": "odds", "favours": "away", "multiplier": pytest.approx(np.exp(0.4))},
+        {"signal": "goals", "favours": "home", "multiplier": pytest.approx(np.exp(0.2))},
+        {"signal": "home_advantage", "favours": "home",
+         "multiplier": pytest.approx(np.exp(0.1))},
+    ]
+    assert explanation["home"], "the older lists stay for whoever reads them"
+
+
+def test_a_match_without_reasons_says_so_with_an_empty_list(client, explained, monkeypatch):
+    monkeypatch.setattr(predictor().artifacts, "reasons", {})
+    assert _a_precomputed_fixture(client)["explanation"]["reasons"] == []
+
+
+def test_the_reasons_are_read_from_the_file(tmp_path):
+    assert Artifacts.load(tmp_path).reasons == {}
+    pd.DataFrame({
+        "fixture_id": ["f1", "f1", "f2"], "signal": ["goals", "odds", "goals"],
+        "value": [0.2, -0.4, 0.1], "model_version": "statpitch-1",
+    }).to_parquet(tmp_path / "reasons.parquet")
+    assert Artifacts.load(tmp_path).reasons == {
+        "f1": {"goals": 0.2, "odds": -0.4}, "f2": {"goals": 0.1},
+    }
 
 
 def test_no_explanation_is_attached_to_an_elo_fallback_prediction(client, explained):

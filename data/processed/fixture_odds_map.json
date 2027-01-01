@@ -22,12 +22,78 @@
       "Sunderland": "Sunderland AFC",
       "Tottenham": "Tottenham Hotspur FC"
     },
+    "ESP.LALIGA": {
+      "Alaves": "Deportivo Alavés",
+      "Ath Bilbao": "Athletic Club",
+      "Ath Madrid": "Club Atlético de Madrid",
+      "Barcelona": "FC Barcelona",
+      "Betis": "Real Betis Balompié",
+      "Celta": "RC Celta de Vigo",
+      "Elche": "Elche CF",
+      "Espanol": "RCD Espanyol de Barcelona",
+      "Getafe": "Getafe CF",
+      "La Coruna": "RC Deportivo La Coruña",
+      "Levante": "Levante UD",
+      "Malaga": "Málaga CF",
+      "Osasuna": "CA Osasuna",
+      "Real Madrid": "Real Madrid CF",
+      "Santander": "Real Racing Club de Santander",
+      "Sevilla": "Sevilla FC",
+      "Sociedad": "Real Sociedad de Fútbol",
+      "Valencia": "Valencia CF",
+      "Vallecano": "Rayo Vallecano de Madrid",
+      "Villarreal": "Villarreal CF"
+    },
+    "FRA.LIGUE1": {
+      "Angers": "Angers SCO",
+      "Auxerre": "AJ Auxerre",
+      "Brest": "Stade Brestois 29",
+      "Le Havre": "Le Havre AC",
+      "Le Mans": "Le Mans FC",
+      "Lens": "Racing Club de Lens",
+      "Lille": "Lille OSC",
+      "Lorient": "FC Lorient",
+      "Lyon": "Olympique Lyonnais",
+      "Marseille": "Olympique de Marseille",
+      "Monaco": "AS Monaco FC",
+      "Nice": "OGC Nice",
+      "Paris FC": "Paris FC",
+      "Paris SG": "Paris Saint-Germain FC",
+      "Rennes": "Stade Rennais FC 1901",
+      "Strasbourg": "RC Strasbourg Alsace",
+      "Toulouse": "Toulouse FC",
+      "Troyes": "ES Troyes AC"
+    },
+    "ITA.SERIEA": {
+      "Atalanta": "Atalanta BC",
+      "Bologna": "Bologna FC 1909",
+      "Cagliari": "Cagliari Calcio",
+      "Como": "Como 1907",
+      "Fiorentina": "ACF Fiorentina",
+      "Frosinone": "Frosinone Calcio",
+      "Genoa": "Genoa CFC",
+      "Inter": "FC Internazionale Milano",
+      "Juventus": "Juventus FC",
+      "Lazio": "SS Lazio",
+      "Lecce": "US Lecce",
+      "Milan": "AC Milan",
+      "Monza": "AC Monza",
+      "Napoli": "SSC Napoli",
+      "Parma": "Parma Calcio 1913",
+      "Roma": "AS Roma",
+      "Sassuolo": "US Sassuolo Calcio",
+      "Torino": "Torino FC",
+      "Udinese": "Udinese Calcio",
+      "Venezia": "Venezia FC"
+    },
     "POR.PRIMEIRA": {
-      "Alverca": "FC Alverca",
-      "Benfica": "Sport Lisboa e Benfica",
-      "Casa Pia": "Casa Pia AC",
+      "Academico Viseu": "Académico de Viseu FC",
       "Estoril": "GD Estoril Praia",
-      "Famalicao": "FC Famalicão",
+      "Guimaraes": "Vitória Guimarães",
+      "Maritimo": "CS Marítimo",
+      "Moreirense": "Moreirense FC",
+      "Rio Ave": "Rio Ave FC",
+      "Santa Clara": "CD Santa Clara",
       "Sp Lisbon": "Sporting Clube de Portugal"
     }
   },
@@ -36,10 +102,28 @@
       "Man City": "Manchester City FC",
       "Man United": "Manchester United FC"
     },
+    "ESP.LALIGA": {
+      "Alaves": "Deportivo Alavés",
+      "Ath Bilbao": "Athletic Club",
+      "Ath Madrid": "Club Atlético de Madrid",
+      "Barcelona": "FC Barcelona",
+      "Espanol": "RCD Espanyol de Barcelona",
+      "Vallecano": "Rayo Vallecano de Madrid"
+    },
+    "FRA.LIGUE1": {
+      "Brest": "Stade Brestois 29",
+      "Lyon": "Olympique Lyonnais",
+      "Paris FC": "Paris FC",
+      "Paris SG": "Paris Saint-Germain FC",
+      "Rennes": "Stade Rennais FC 1901"
+    },
+    "ITA.SERIEA": {
+      "Inter": "FC Internazionale Milano"
+    },
     "POR.PRIMEIRA": {
       "Sp Lisbon": "Sporting Clube de Portugal"
     }
   },
   "unmatched": {},
-  "generated_at": "2026-12-31T12:52:32+00:00"
+  "generated_at": "2027-01-01T10:35:38+00:00"
 }

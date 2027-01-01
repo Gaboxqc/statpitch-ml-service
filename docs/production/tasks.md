@@ -57,7 +57,7 @@ Task 6 comes early because a missed price can't be recovered later, and the proo
 
 - [x] **11. Save every prediction before kickoff** ([PR 75](https://github.com/Gaboxqc/statpitch-ml-service/pull/75)).
   *Done when* tests reject a prediction made after kickoff and any edit to an old row.
-- [ ] **12. Score finished matches.** Log loss and Brier score, next to the closing odds.
+- [x] **12. Score finished matches** ([PR 77](https://github.com/Gaboxqc/statpitch-ml-service/pull/77)). Log loss and Brier score, next to the closing odds.
   *Done when* a finished match is scored within 48 hours of its result, and a hand-calculated example matches.
 - [x] **13. API: `GET /performance`** (ML repo).
   *Done when* it returns totals by competition and model version, says when there are too few matches, and rejects bad input.
